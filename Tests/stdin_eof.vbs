@@ -2,7 +2,7 @@
 
 ' Run BOTH with stdin at end-of-file, which is the ONLY case that can error:
 '   cscript //nologo stdin_eof.vbs < nul > vbs_stdin.txt
-'   directive.exe stdin_eof.ds < nul > ds_stdin.txt
+'   amber.exe stdin_eof.abs < nul > ds_stdin.txt
 ' Interactively (double-click, or just running it and typing) there is no EOF,
 ' so none of these raise -- that is why your original Read(1) pause never failed.
 

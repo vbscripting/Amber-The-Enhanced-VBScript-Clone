@@ -1,0 +1,230 @@
+' run_tests.abs -- runs every test in this folder and reports what is not as expected.
+'
+'   amber.exe run_tests.abs        (or double-click run_tests.cmd)
+'
+' The self-tests check themselves. The difftests come in pairs: the .vbs half
+' runs under Microsoft's own VBScript (cscript.exe), the .abs half under Amber,
+' and the two have to print the same. What Amber does differently on purpose starts
+' with "(on purpose) " or is listed below; EXPECTED_DIFFS.md says more about it.
+' Everything ends up in results.txt, and the complete output of a pair that differs
+' in results_<name>_*.txt.
+Option Explicit
+
+Const SOME_ARGUMENTS = " ""two words"" /name:value /flag /on+ /off- --dash ""/a:b c"" """" last\"      ' both halves get these
+Dim fs, sh, con, report, on_purpose, here, amber_exe, problems, windows, yes_word, no_word, foreign
+Set fs = New FileSystem : Set sh = New Shell : Set con = New Console : Set report = New List : Set on_purpose = New Dictionary
+here = Amber.ScriptPath : problems = 0 : foreign = False
+windows = InStr(Amber.FullName, "\") > 0
+amber_exe = Replace(Amber.FullName, "amberw.exe", "amber.exe", 1, -1, aTextCompare)
+
+' What differs on purpose and has no mark of its own: why, in which test, and how such a line begins, as a pattern.
+Dim intended : Set intended = New List
+Sub Intend(why, name, pattern) : intended.Add Array(why, name, pattern) : End Sub
+Intend "Whole numbers stay exact", "difftest2", "2147483648 |2e9\+2e9 "
+Intend "Whole numbers stay exact", "difftest3", "2147483648 |1e18 literal |CStr\(1e18 |3e9\*3 |2147483647\+1 "
+Intend "Whole numbers stay exact", "difftest4", "Hex\((2147483648|4000000000)\)|Oct\(4000000000\)|1e18 literal |CDbl\(1e18\) |4e9 |TypeName\(4e9 "
+Intend "The console shows every character", "difftest3", "FormatCurrency\(|=== date type"
+Intend "There is no ChrB", "difftest5", "=== the byte|LenB\(ChrB\(65\)\)"
+Intend "An error in Class_Initialize ends the script", "difftest12", "in Class_Initialize(, New in a Sub)?  ->"
+Intend "Looking at an Empty variable leaves it Empty", "difftest10", "Not e1 |e1 (And|Or|Xor|Eqv|Imp) |r = Not zq1|Dim q(\(2\)|\(2, 2\))?(, i)? : (i = 1 : |q = Array\(Empty\) : )?(r = (Not q|Not Not q|q And|q Xor|q Or|1 And|q\(1\) And|True Or)|If Not q|LooksAt q)"
+Intend "A text that is no number does not equal one", "difftest6", "vabc = 1 "
+Intend "A text that is no number does not equal one", "difftest10", "Dim x, [yn] : |#1/1/2020# = ""1|""1/1/2020"" = #|r = \(fso\.GetFolder\(""C:\\""\) = 5\)|Select Case fso\.GetFolder"
+Intend "Set can be left out where VBScript has only an error", "difftest10", "d\.RemoveAll : d\(""k""\) = (?!Nothing)|Dim q\(1\) : q\(0\) = (?!Nothing)|Dim q : q = (?!Nothing)\w+ : |o1\.p = (?!Nothing)|r = o4 |Dim p : Set p = New Props : (p\(1, 2\) = New Plain|r = p )"
+Intend "Set can be left out where VBScript has only an error", "difftest11", "r = (sh|fso|d) "
+Intend "A value may take more than one default member", "difftest10", "r = o3 |r = CStr\(o3\)|r = \(o3 = 5\)|r = Len\(o3\)|If o3 |r = fso\.BuildPath\(""a"", o3\)|Select Case o3 |Dim q : q = Array\(1,2,3,4,5,6,7\) : r = q\(o3\)"
+Intend "An array of a fixed size can become something else", "difftest6", "Dim q\(2\) : q = 5"
+Intend "An array of a fixed size can become something else", "difftest10", "Dim t1\(2\)|Dim t2\(2\) : ReplaceIt|Dim h : Set h = New Holding : h\.n = 1 : h\.list = Array|Dim a\(1\) : Other a"
+Intend "DateValue, TimeValue, TimeSerial and Round take any number", "difftest10", "(Date|Time)Value\([^""#N]|CDbl\(TimeSerial\(0, 0, 100000|TimeSerial\(0, 0, 32768"
+Intend "DateValue, TimeValue, TimeSerial and Round take any number", "difftest6", "Round\(1234\.5,-2\)"
+Intend "No week 53 where it is week 1", "difftest6", "Array\(DatePart\(""ww"", DateSerial\(2023,1,1\), 0, 2\)"
+Intend "No week 53 where it is week 1", "difftest10", "weeks \d2 "
+Intend "Zero has no sign", "difftest10", "z 0 |text -"
+Intend "A file or folder that is gone still knows its name", "difftest11", "Set x = fso\.Get(File|Folder)\(w & ""(One\.txt|Sub)""\) : .*x\.(Name|Path|Drive|ParentFolder)"
+Intend "A file goes into the folder it is copied or moved to", "difftest11", "fso\.(Copy|Move)File w & ""One\.txt"", w & ""other"" |Set x = fso\.GetFile\(w & ""One\.txt""\) : x\.Copy w & ""other"" "
+Intend "ReadAll of nothing is an empty text", "stdin_eof", "ReadAll "
+Intend "ReadAll of nothing is an empty text", "difftest6", "Dim q : Set q = fso\.OpenTextFile\(tmp & ""\\empty\.txt""\) : r = q\.AtEndOfStream : q\.ReadAll"
+Intend "ReadAll of nothing is an empty text", "difftest12", "ReadAll without input |ReadAll after AtEndOfStream |ReadLine, then ReadAll twice "
+Intend "ReadAll of nothing is an empty text", "difftest11", "at the end, ReadAll without anything new |opened, a line, added to, the rest, again |Dim q : Set q = fso\.CreateTextFile\(tmp & ""\\c\.txt"", True\) : q\.Write (Empty|Null) |Dim q : Set q = fso\.OpenTextFile\(tmp & ""\\u3\.txt"", 1, False, -1\) : r = q\.AtEndOfStream : q\.ReadAll"
+Intend "Null is written as an empty text", "difftest6", "Dim q : Set q = fso\.CreateTextFile\(tmp & ""\\b\.txt""\) : q\.Write Null"
+Intend "Null is written as an empty text", "difftest11", "Dim q : Set q = fso\.CreateTextFile\(tmp & ""\\c\.txt"", True\) : q\.WriteLine Null "
+Intend "An array in a Dictionary can be changed", "difftest10", "Dim d : Set d = New Dictionary : d\(""k""\) = Array\(1, 2\) : d\(""k""\)\(0\) = 9 "
+Intend "A property with only Let or only Set takes an object", "difftest10", "Dim p : Set p = New Props : (Set p\.OnlyLet|p\.OnlySet) = New Plain |tk\.Prop2 = o1 |Set tk\.Prop = o1 "
+Intend "Echo shows True and False", "difftest6", "True False 1"
+Intend "The dates of files keep their own daylight saving time", "difftest6", "fso\.GetFolder\(sh\.ExpandEnvironmentStrings\(""%ProgramFiles%""\)\)\.DateCreated"
+Intend "English everywhere", "difftest6", "vtrue = ""True"""
+Intend "More names and numbers", "difftest6", "sh\.SpecialFolders\(""Windows""\)|Err\.Raise 70000"
+Intend "A group takes part as in JavaScript", "difftest10", "re\.Pattern = ""\(a\*\)\*"""
+Intend "Where a mistake is", "difftest12", "in Execute  ->  error: \(error at 1,1\)|x =   ->"
+
+Say "Amber " & Amber.Version & ", " & Now & ", locale " & GetLocale & Pick(windows, "", " (not Windows)")
+Dim f
+For Each f In fs.GetFolder(here).Files
+    If LCase(Left(f.Name, 9)) = "selftest_" And LCase(fs.GetExtensionName(f.Name)) = "abs" Then SelfTest f.Name
+Next
+If Not windows Then
+    Say "The paired tests need cscript.exe, so they are skipped here."
+ElseIf Not HasCscript() Then
+    Say "cscript.exe is not on this PC (any more), so the paired tests are skipped."
+Else
+    LearnWords
+    For Each f In fs.GetFolder(here).Files
+        If LCase(fs.GetExtensionName(f.Name)) = "vbs" Then Pair fs.GetBaseName(f.Name)
+    Next
+End If
+Say ""
+If problems = 0 Then Say "Everything is as expected." Else Say problems & " line(s) are not as expected."
+If on_purpose.Count > 0 Then report.Add "" : report.Add "Different on purpose, first VBScript and then Amber. EXPECTED_DIFFS.md says more about it."
+Dim why
+For Each why In on_purpose
+    If why <> MARKED Then Explain why
+Next
+If on_purpose.Exists(MARKED) Then Explain MARKED
+SaveAs "results.txt", report.ToArray
+con.WriteLine "The same text is in results.txt."
+con.KeepOpen
+Amber.Quit Pick(problems = 0, 0, 1)
+
+' ---------------------------------------------------------------- the work
+Const MARKED = "And what has its mark in the test itself, mostly things that VBScript refuses"
+Sub Explain(why)
+    Dim l
+    report.Add "" : report.Add why & ":"
+    For Each l In on_purpose(why) : report.Add "  " & l : Next
+End Sub
+Sub SelfTest(name)
+    Dim lines, l, bad : bad = 0
+    lines = Output("""" & amber_exe & """ """ & fs.BuildPath(here, name) & """")
+    For Each l In lines
+        If l <> "" And InStr(l, " checks, all as expected") = 0 Then bad = bad + 1 : If bad = 1 Then Say name & ":"
+        If l <> "" And (bad > 0 Or InStr(l, " checks, all as expected") > 0) Then Say Pick(bad > 0, "    ", name & ": ") & l
+    Next
+    If UBound(lines) < 0 Then bad = 1 : Say name & ": no output"
+    problems = problems + bad
+End Sub
+
+Sub Pair(name)
+    Dim v, a, i, j, k, bad, known, n
+    con.Write name & " ..." & aCr
+    For Each k In Array("_vbscript.txt", "_amber.txt")               ' from an earlier run
+        If fs.FileExists(fs.BuildPath(here, "results_" & name & k)) Then fs.DeleteFile fs.BuildPath(here, "results_" & name & k)
+    Next
+    v = Output("cscript.exe //nologo """ & fs.BuildPath(here, name & ".vbs") & """" & SOME_ARGUMENTS)
+    a = Output("""" & amber_exe & """ """ & fs.BuildPath(here, name & ".abs") & """" & SOME_ARGUMENTS)
+    bad = 0 : known = 0 : n = 0 : i = 0 : j = 0
+    Do While i <= UBound(v) Or j <= UBound(a)
+        n = n + 1
+        If Same(Line(v, i), Line(a, j)) Then
+            i = i + 1 : j = j + 1
+        ElseIf Label(Line(v, i)) = Label(Line(a, j)) Then
+            Differs name, Line(v, i), Line(a, j), bad, known
+            i = i + 1 : j = j + 1
+        Else                                                     ' one of them has a line more?
+            For k = 1 To 12
+                If Same(Line(v, i + k), Line(a, j)) Or Same(Line(v, i), Line(a, j + k)) Then Exit For
+            Next
+            If k <= 12 And i <= UBound(v) And Same(Line(v, i + k), Line(a, j)) Then
+                Differs name, Line(v, i), "(nothing)", bad, known : i = i + 1
+            ElseIf k <= 12 And j <= UBound(a) Then
+                Differs name, "(nothing)", Line(a, j), bad, known : j = j + 1
+            Else
+                Differs name, Line(v, i), Line(a, j), bad, known : i = i + 1 : j = j + 1
+            End If
+        End If
+    Loop
+    If bad = 0 Then
+        Say name & ": " & n & Pick(known > 0, " lines, " & known & " different on purpose and the others the same", " lines the same")
+    Else
+        SaveAs "results_" & name & "_vbscript.txt", v
+        SaveAs "results_" & name & "_amber.txt", a
+    End If
+    problems = problems + bad
+End Sub
+Sub Differs(name, lv, la, bad, known)
+    Dim why : why = WhyOf(name, la)
+    If why <> "" Then
+        known = known + 1
+        If Not on_purpose.Exists(why) Then on_purpose.Add why, New List
+        on_purpose(why).Add name & "  " & lv, Space(Len(name)) & "  " & la
+        Exit Sub
+    End If
+    bad = bad + 1
+    If bad = 1 Then Say name & ":"
+    Say "    VBScript  " & lv
+    Say "    Amber     " & la
+End Sub
+
+' The output of a command, as an array of lines. Its input is empty.
+Function Output(cmd)
+    Dim e, t : Set e = sh.Exec(cmd)
+    e.StdIn.Close
+    t = "" : If Not e.StdOut.AtEndOfStream Then t = e.StdOut.ReadAll
+    If Not e.StdErr.AtEndOfStream Then t = t & e.StdErr.ReadAll
+    t = Replace(t, aCrLf, aLf)
+    Do While Right(t, 1) = aLf : t = Left(t, Len(t) - 1) : Loop
+    Output = Split(t, aLf)
+End Function
+Function Line(lines, i)
+    If i > UBound(lines) Then Line = "(nothing)" Else Line = lines(i)
+End Function
+Function Label(l)
+    Label = Renamed(l)
+    If InStr(Label, "  ->  ") > 0 Then Label = Left(Label, InStr(Label, "  ->  ") - 1)
+End Function
+Function Same(lv, la)
+    Same = (lv = la)
+    If Same Then Exit Function
+    If foreign Then Same = (English(Renamed(lv)) = English(Renamed(la))) Else Same = (Renamed(lv) = Renamed(la))
+End Function
+' The labels in the .vbs half say vbTab and WScript where Amber says aTab and Amber.
+Function Renamed(ByVal s)
+    Dim r : Set r = New RegExp : r.Global = True
+    r.Pattern = "\bvb(?=[A-Z][a-z])" : s = r.Replace(s, "a")
+    r.Pattern = "Microsoft VBScript (?=(runtime|compilation) error)" : s = r.Replace(s, "Amber ")
+    r.Pattern = "\(?CreateObject\((""+)Scripting\.(Dictionary|FileSystemObject)\1\)\)?" : s = r.Replace(s, "New $2")
+    r.Pattern = "\(New FileSystem\)" : s = r.Replace(s, "New FileSystemObject")
+    r.Pattern = "([ \[])-(?=0([^\d.,Ee]|$))" : s = r.Replace(s, "$1")          ' VBScript has a zero with a sign: -0
+    r.Pattern = "\bWScript\." : Renamed = r.Replace(s, "Amber.")
+End Function
+' VBScript speaks the language of Windows: CStr(True) is "Waar" on a Dutch one, and
+' its error messages are Dutch too. Amber is the same everywhere.
+Function English(ByVal s)
+    Dim r : Set r = New RegExp
+    s = Replace(Replace(s, no_word, "False"), yes_word, "True")
+    r.Pattern = "(  ->  error -?\d+) [^|\[]*$" : English = r.Replace(s, "$1")
+End Function
+Sub LearnWords
+    Dim p, t, w : p = fs.BuildPath(fs.GetSpecialFolder(2).Path, fs.GetBaseName(fs.GetTempName) & ".vbs")
+    Set t = fs.CreateTextFile(p, True) : t.Write "WScript.StdOut.Write CStr(True) & ""|"" & CStr(False)" : t.Close
+    w = Split(Join(Output("cscript.exe //nologo """ & p & """"), ""), "|")
+    fs.DeleteFile p
+    If UBound(w) <> 1 Then Exit Sub
+    yes_word = w(0) : no_word = w(1) : foreign = (yes_word <> "True")
+    If foreign Then Say "VBScript says " & yes_word & " and " & no_word & " here; that, and the text of its error messages, is not compared."
+End Sub
+' Why this line may differ; "" when it may not.
+Function WhyOf(name, l)
+    Dim k, r : Set r = New RegExp : WhyOf = ""
+    If Left(l, 13) = "(on purpose) " Then WhyOf = MARKED : Exit Function
+    For Each k In intended
+        r.Pattern = "^(" & k(2) & ")"
+        If k(1) = name Then If r.Test(l) Then WhyOf = k(0) : Exit Function
+    Next
+End Function
+Function HasCscript()
+    On Error Resume Next
+    Dim e : Set e = sh.Exec("cscript.exe //nologo //?")
+    HasCscript = (Err.Number = 0)
+    If HasCscript Then e.StdIn.Close : e.StdOut.ReadAll
+End Function
+Function Pick(cond, yes, no)
+    If cond Then Pick = yes Else Pick = no
+End Function
+Sub Say(text)
+    report.Add text
+    con.WriteLine text
+End Sub
+Sub SaveAs(name, lines)
+    Dim t : Set t = fs.CreateTextFile(fs.BuildPath(here, name), True)
+    t.Write Join(lines, aCrLf) & aCrLf
+    t.Close
+End Sub

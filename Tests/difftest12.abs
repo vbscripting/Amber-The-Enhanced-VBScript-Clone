@@ -1,0 +1,287 @@
+' difftest12.abs
+
+' Round 12 -- whole scripts, run one by one: when objects are destroyed, what Quit does,
+' exit codes, and the line and column an error is reported at.
+' The little scripts are written to the temporary folder and removed again.
+' run_tests.abs runs this pair and compares the two; by hand it is
+'   cscript //nologo difftest12.vbs > vbs12.txt
+'   amber.exe difftest12.abs > abs12.txt
+Option Explicit
+Dim fso, sh, re, file, k, head, x, feed, many, ini
+feed = ""
+Set fso = New FileSystem
+Set sh = New Shell
+Set re = New RegExp : re.Pattern = "\((\d+), (\d+)\)"
+file = fso.GetSpecialFolder(2).Path & "\child12." & fso.GetExtensionName(Amber.ScriptName)
+
+' Runs a script; shows what it prints, where an error is, and how it ends. After an
+' error it ends with "error": cscript gives exit code 0 then, and Amber 1.
+Sub Child(title, code)
+    Dim t, e, all, l, m, out, at
+    Set t = fso.CreateTextFile(file, True)
+    t.Write Replace(code, "|", aCrLf)
+    t.Close
+    Set e = sh.Exec("cmd /s /c """ & Command() & " """ & file & """ 2>&1""")
+    If feed <> "" Then e.StdIn.Write feed
+    e.StdIn.Close
+    all = "" : If Not e.StdOut.AtEndOfStream Then all = e.StdOut.ReadAll
+    Do While e.Status = 0
+        Amber.Sleep 5
+    Loop
+    out = "" : at = ""
+    For Each l In Split(all, aCrLf)
+        If Left(l, 8) = "Script:" & aTab Then
+        ElseIf InStr(1, l, "child12.", 1) > 0 Then
+            Set m = re.Execute(l)
+            If m.Count > 0 Then
+                out = out & " (error at " & m(0).SubMatches(0) & "," & m(0).SubMatches(1) & ")"
+            Else
+                out = out & " (stopped)"
+            End If
+        ElseIf Left(l, 6) = "Line:" & aTab Then
+            out = out & " (error at " & Mid(l, 7)
+        ElseIf Left(l, 6) = "Char:" & aTab Then
+            out = out & "," & Mid(l, 7) & ")"
+        ElseIf Left(l, 7) <> "Error:" & aTab And Left(l, 6) <> "Code:" & aTab And Left(l, 8) <> "Source:" & aTab And l <> "" Then
+            out = out & " " & l
+        End If
+    Next
+    at = CStr(e.ExitCode)
+    If InStr(out, " (error at ") > 0 Or InStr(out, " (stopped)") > 0 Then at = "error"
+    Amber.Echo title & "  ->  " & at & ":" & out
+End Sub
+Function Command
+    Command = """" & Amber.FullName & """"
+End Function
+
+head = "Class Thing|Public n|Public o|Private Sub Class_Terminate|Amber.Echo ""~"" & n|End Sub|Public Sub Go|Amber.Echo ""go "" & n|End Sub|End Class|Function Mk(n)|Set Mk = New Thing|Mk.n = n|End Function|"
+
+Amber.Echo "=== the end of a script ==="
+Child "three objects", head & "Dim a, b, c|Set a = Mk(""a"")|Set c = Mk(""c"")|Set b = Mk(""b"")"
+Child "three objects, in the order of Dim", head & "Dim a, b, c|Set b = Mk(""b"")|Set a = Mk(""a"")|Set c = Mk(""c"")"
+Child "not declared", head & "Set z = Mk(""z"")|Set y = Mk(""y"")|Set z2 = Mk(""z2"")"
+Child "objects in objects", head & "Dim a, b|Set a = Mk(""a"")|Set b = Mk(""b"")|Set a.o = Mk(""in a"")|Set b.o = Mk(""in b"")"
+Child "objects in an array", head & "Dim a(2), b|Set a(2) = Mk(""2"")|Set b = Mk(""b"")|Set a(0) = Mk(""0"")|Set a(1) = Mk(""1"")"
+Child "a circle", head & "Dim a, b|Set a = Mk(""a"")|Set b = Mk(""b"")|Set a.o = b|Set b.o = a"
+Child "a circle nobody holds", head & "Dim a, b, c|Set a = Mk(""a"")|Set b = Mk(""b"")|Set c = Mk(""c"")|Set a.o = b|Set b.o = a|Set a = Nothing|Set b = Nothing|Amber.Echo ""end"""
+Child "with Quit", head & "Dim a, b, c|Set a = Mk(""a"")|Set c = Mk(""c"")|Set b = Mk(""b"")|Amber.Quit 3"
+Child "with an error", head & "Dim a, b|Set b = Mk(""b"")|Set a = Mk(""a"")|x = 1 / 0|Amber.Echo ""not here"""
+Child "with an error in a Sub", head & "Dim a|Set a = Mk(""a"")|Sub S|Dim p, q|Set q = Mk(""q"")|Set p = Mk(""p"")|T|End Sub|Sub T|Dim r|Set r = Mk(""r"")|x = 1 / 0|End Sub|S"
+Child "with Quit in a Sub", head & "Dim a|Set a = Mk(""a"")|Sub S|Dim p, q|Set q = Mk(""q"")|Set p = Mk(""p"")|T|End Sub|Sub T|Dim r|Set r = Mk(""r"")|Amber.Quit 4|End Sub|S"
+Child "with Quit in a method", "Class D|Public n|Private Sub Class_Terminate|Amber.Echo ""~"" & n|End Sub|Public Sub Leave|Dim r|Set r = New D|r.n = ""r""|Amber.Quit 5|End Sub|End Class|Dim a|Set a = New D|a.n = ""a""|a.Leave"
+Child "with Quit in Class_Initialize", "Class D|Private Sub Class_Initialize|Amber.Quit 6|End Sub|Private Sub Class_Terminate|Amber.Echo ""~""|End Sub|End Class|Dim a|Set a = New D|Amber.Echo ""not here"""
+Child "with Quit in Class_Terminate", "Class D|Private Sub Class_Terminate|Amber.Echo ""~""|Amber.Quit 7|End Sub|End Class|Dim a, b|Set a = New D|Set b = New D|Set a = Nothing|Amber.Echo ""not here"""
+Child "(on purpose) with Quit in Class_Terminate at the end", "Class D|Public n|Private Sub Class_Terminate|Amber.Echo ""~"" & n|Amber.Quit n|End Sub|End Class|Dim a, b|Set a = New D|a.n = 7|Set b = New D|b.n = 8"
+Child "an error in Class_Terminate", "Class D|Private Sub Class_Terminate|Amber.Echo ""~""|x = 1 / 0|Amber.Echo ""not here""|End Sub|End Class|Dim a|Set a = New D|Set a = Nothing|Amber.Echo ""after"""
+Child "an error in Class_Terminate at the end", "Class D|Private Sub Class_Terminate|Amber.Echo ""~""|x = 1 / 0|Amber.Echo ""not here""|End Sub|End Class|Dim a, b|Set a = New D|Set b = New D|Amber.Echo ""last"""
+Child "an error in Class_Terminate, Resume Next", "Class D|Private Sub Class_Terminate|Amber.Echo ""~""|x = 1 / 0|End Sub|End Class|On Error Resume Next|Dim a|Set a = New D|Set a = Nothing|Amber.Echo ""after "" & Err.Number"
+Child "(on purpose) new objects in Class_Terminate", "Class D|Public n|Private Sub Class_Terminate|Amber.Echo ""~"" & n|If n < 3 Then|Set k = New D|k.n = n + 1|End If|End Sub|End Class|Dim a, k|Set a = New D|a.n = 1"
+Child "Class_Terminate looks at others", "Class D|Public n|Private Sub Class_Terminate|Amber.Echo ""~"" & n & TypeName(a) & TypeName(b)|End Sub|End Class|Dim a, b|Set a = New D|a.n = 1|Set b = New D|b.n = 2"
+Child "(on purpose) saved by Class_Terminate", "Class D|Public n|Private Sub Class_Terminate|Amber.Echo ""~"" & n|Set keep = Me|End Sub|End Class|Dim a, keep|Set a = New D|a.n = 1|Set a = Nothing|Amber.Echo TypeName(keep)|Amber.Echo keep.n"
+
+Amber.Echo "=== in between ==="
+Child "the locals of a Sub", head & "Sub S|Dim p, q, r|Set r = Mk(""r"")|Set p = Mk(""p"")|Set q = Mk(""q"")|End Sub|S|Amber.Echo ""after"""
+Child "arguments", head & "Sub S(p, ByVal q)|Dim r|Set r = Mk(""r"")|Amber.Echo ""in""|End Sub|S Mk(""p""), Mk(""q"")|Amber.Echo ""after"""
+Child "a function result nobody wants", head & "Mk ""x""|Amber.Echo ""after""|Mk(""y"").Go|Amber.Echo ""after"""
+Child "a result used in a sum", head & "Amber.Echo ""<"" & Mk(""x"").n & "">""|Amber.Echo ""after"""
+Child "an array of objects goes", head & "Sub S|Dim t(2)|Set t(2) = Mk(""2"")|Set t(0) = Mk(""0"")|Set t(1) = Mk(""1"")|End Sub|S|Amber.Echo ""after"""
+Child "Erase", head & "Dim t(2)|Set t(2) = Mk(""2"")|Set t(0) = Mk(""0"")|Set t(1) = Mk(""1"")|Erase t|Amber.Echo ""after"""
+Child "ReDim", head & "Dim t()|ReDim t(2)|Set t(2) = Mk(""2"")|Set t(0) = Mk(""0"")|Set t(1) = Mk(""1"")|ReDim Preserve t(1)|Amber.Echo ""kept""|ReDim t(1)|Amber.Echo ""after"""
+Child "a variable gets another object", head & "Dim a|Set a = Mk(""1"")|Set a = Mk(""2"")|Amber.Echo ""two""|a = 5|Amber.Echo ""after"""
+Child "With", head & "With Mk(""w"")|.Go|Amber.Echo ""in""|End With|Amber.Echo ""after"""
+Child "For Each over new objects", head & "Dim x|For Each x In Array(Mk(""1""), Mk(""2""))|x.Go|Next|Amber.Echo ""after"""
+Child "a Dictionary goes", head & "Dim d|Set d = New Dictionary|d.Add ""b"", Mk(""b"")|d.Add ""a"", Mk(""a"")|d.Remove ""b""|Amber.Echo ""removed""|d.Add ""c"", Mk(""c"")|d.RemoveAll|Amber.Echo ""after"""
+Child "a Dictionary at the end", head & "Dim d|Set d = New Dictionary|d.Add ""b"", Mk(""b"")|d.Add ""a"", Mk(""a"")"
+Child "Execute", head & "Execute ""Set z = Mk(1)""|Amber.Echo TypeName(z)|Sub S|Execute ""Dim q : Set q = Mk(2)""|Amber.Echo ""in""|End Sub|S|Amber.Echo ""after"""
+Child "ByRef Set Nothing", head & "Sub S(p)|Set p = Nothing|Amber.Echo ""in""|End Sub|Dim a|Set a = Mk(""a"")|S a|Amber.Echo ""after"""
+Child "returned from a function", head & "Function F|Dim l|Set l = Mk(""l"")|Set F = Mk(""f"")|End Function|Dim a|Set a = F|Amber.Echo ""after"""
+Child "an error caught by the caller", head & "Sub S|Dim l|Set l = Mk(""l"")|x = 1 / 0|End Sub|On Error Resume Next|S|Amber.Echo ""after "" & Err.Number"
+
+Amber.Echo "=== objects without a name ==="
+head = head & "Function Say(t)|Amber.Echo t|Say = t|End Function|"
+Child "in an assignment", head & "x = Mk(""t"").n & Say(""more"")|Say ""next"""
+Child "two in an assignment", head & "x = Mk(""1"").n & Mk(""2"").n & Say(""more"")|Say ""next"""
+Child "as an object, in an assignment", head & "Set x = Mk(""1"")|x.o = Mk(""2"").n & Say(""more"")|Say ""next"""
+Child "in a chain", head & "Function Both|Set Both = Mk(""out"")|Set Both.o = Mk(""in"")|End Function|x = Both.o.n & Say(""more"")|Say ""next"""
+Child "a chain that gets a name", head & "Set a = Mk(""out"")|Set a.o = Mk(""in"")|Set a = a.o|Say a.n|Say ""next"""
+Child "in an If", head & "If Mk(""t"").n = ""t"" Then|Say ""in""|End If|Say ""next"""
+Child "in an If on one line", head & "If Mk(""t"").n = ""t"" Then Say ""in""|Say ""next"""
+Child "in an If that does not hold", head & "If Mk(""t"").n = ""x"" Then|Say ""in""|Else|Say ""else""|End If|Say ""next"""
+Child "in an ElseIf", head & "If Mk(""a"").n = ""b"" Then|Say ""no""|ElseIf Mk(""t"").n = ""t"" Then|Say ""in""|End If|Say ""next"""
+Child "in a Do While", head & "i = 1|Do While Mk(""t"" & i).n <> ""t3""|Say ""in""|i = i + 1|Loop|Say ""next"""
+Child "in a Loop Until", head & "i = 1|Do|Say ""in""|i = i + 1|Loop Until Mk(""t"" & i).n = ""t3""|Say ""next"""
+Child "in a While", head & "i = 1|While Mk(""t"" & i).n <> ""t3""|Say ""in""|i = i + 1|Wend|Say ""next"""
+Child "in a For", head & "For i = Len(Mk(""a"").n) To Len(Mk(""tt"").n) Step Len(Mk(""s"").n)|Say i|Next|Say ""next"""
+Child "in a For Each", head & "For Each i In Array(Mk(""t"").n, 2)|Say i|Next|Say ""next"""
+Child "in a Select Case", head & "Select Case Mk(""t"").n|Case Mk(""c"").n|Say ""no""|Case ""t""|Say ""yes""|End Select|Say ""next"""
+Child "as an argument", head & "Sub S(a, b)|Say ""in "" & a & b|End Sub|S Mk(""t"").n, Say(""arg"")|Say ""next"""
+Child "as an object argument", head & "Sub S(a, b)|Say ""in "" & a.n & b|End Sub|S Mk(""t""), Say(""arg"")|Say ""next"""
+Child "as an argument by value", head & "Sub S(ByVal a, b)|Say ""in "" & a.n & b|Set a = Nothing|Say ""gone""|End Sub|S Mk(""t""), Say(""arg"")|Say ""next"""
+Child "in a With", head & "With Mk(""w"")|Say .n & Mk(""t"").n|Say ""in""|End With|Say ""next"""
+Child "in a function", head & "Function F|F = Mk(""t"").n & Say(""in F"")|Say ""end F""|End Function|x = F & Say(""after F"")|Say ""next"""
+Child "as an index", head & "Dim t(3)|t(Len(Mk(""t"").n)) = Say(""v"")|Say ""next"""
+Child "on a line with colons", head & "x = Mk(""1"").n : x = Mk(""2"").n : Say ""next"""
+Child "with an error", head & "On Error Resume Next|x = Mk(""t"").n & (1 / 0)|Say ""next "" & Err.Number"
+Child "in Eval", head & "x = Eval(""Mk(""""t"""").n"") & Say(""more"")|Say ""next"""
+Child "in Execute", head & "Execute ""x = Mk(""""t"""").n : Say """"in"""""" & Say("""")|Say ""next"""
+Child "New without a name", "Class D|Private Sub Class_Terminate|Amber.Echo ""~""|End Sub|End Class|x = TypeName(New D) & VarType(New D)|Amber.Echo x"
+Child "a comparison with Is", head & "Amber.Echo CStr(Mk(""1"") Is Mk(""2""))|Say ""next"""
+Child "an array of new objects", head & "x = UBound(Array(Mk(""1""), Mk(""2"")))|Say ""next"""
+Child "New as an argument", head & "x = TypeName(New Thing) & Say(""more"")|Say ""next"""
+Child "New in an array", head & "Dim t|t = Array(New Thing, New Thing)|t(0).n = 1 : t(1).n = 2|Say ""made""|t = 5|Say ""next"""
+Child "New for a Sub", head & "Sub S(a, b)|a.n = ""t""|Say ""in"" & b|End Sub|S New Thing, Say(""arg"")|Say ""next"""
+Child "New for a Sub that lets go of it", head & "Sub S(a)|a.n = ""t""|Set a = Nothing|Say ""in""|End Sub|S New Thing|Say ""next"""
+Child "a result for a function", head & "Function F(a)|F = a.n|End Function|x = F(Mk(""t"")) & Say(""more"")|Say ""next"""
+Child "a result for a function that lets go of it", head & "Function F(a)|F = a.n|Set a = Nothing|Say ""in""|End Function|x = F(Mk(""t"")) & Say(""more"")|Say ""next"""
+Child "a result for a method", head & "Class Host|Public Function F(a)|F = a.n|End Function|End Class|Set h = New Host|x = h.F(Mk(""t"")) & Say(""more"")|Say ""next"""
+Child "the result of a property", head & "Class Host|Public Property Get Made|Set Made = Mk(""t"")|End Property|End Class|Set h = New Host|x = h.Made.n & Say(""more"")|Say ""next"""
+Child "a result that somebody else holds", head & "Set g = Mk(""g"")|Function Held|Set Held = g|End Function|Function Drop|Set g = Nothing|Drop = Say(""dropped"")|End Function|x = Held.n & Drop & Say(""more"")|Say ""next"""
+Child "a chain in a With", head & "Function Both|Set Both = Mk(""out"")|Set Both.o = Mk(""in"")|End Function|With Both.o|Say .n|End With|Say ""next"""
+Child "a chain in a For Each", head & "Set d = New Dictionary|d.Add ""k"", 1|Function Both|Set Both = Mk(""out"")|Set Both.o = d|End Function|For Each k In Both.o|Say k|Next|Say ""next"""
+Child "in a Select Case that finds nothing", head & "Select Case Mk(""t"").n|Case Mk(""c"").n|Say ""no""|End Select|Say ""next"""
+
+Amber.Echo "=== the fields of an object ==="
+many = "Class Many|Public a, b, c|Private d|Public e(2)|Public Sub Fill|Set c = Mk(""c"")|Set a = Mk(""a"")|Set d = Mk(""d"")|Set b = Mk(""b"")|Set e(1) = Mk(""e1"")|Set e(0) = Mk(""e0"")|End Sub|Private Sub Class_Terminate|Amber.Echo ""~many""|End Sub|End Class|"
+Child "set to Nothing", head & many & "Dim m|Set m = New Many|m.Fill|Set m = Nothing|Say ""next"""
+Child "at the end", head & many & "Dim m|Set m = New Many|m.Fill|Say ""last"""
+Child "a list", head & "Dim first, i, n|For i = 3 To 1 Step -1|Set n = Mk(i)|If i < 3 Then Set n.o = first|Set first = n|Next|Set n = Nothing|Say ""made""|Set first = Nothing|Say ""next"""
+
+Amber.Echo "=== errors that are caught, and how it goes on ==="
+Child "in Class_Initialize", "Class D|Private Sub Class_Initialize|Amber.Echo ""+""|x = 1 / 0|Amber.Echo ""not here""|End Sub|Private Sub Class_Terminate|Amber.Echo ""~""|End Sub|End Class|Set a = New D|Amber.Echo ""after"""
+Child "in Class_Initialize, Resume Next outside", "Class D|Private Sub Class_Initialize|Amber.Echo ""+""|x = 1 / 0|Amber.Echo ""not here""|End Sub|Private Sub Class_Terminate|Amber.Echo ""~""|End Sub|End Class|On Error Resume Next|Set a = New D|Amber.Echo ""after "" & Err.Number & TypeName(a)"
+Child "in Class_Initialize, Resume Next inside", "Class D|Private Sub Class_Initialize|On Error Resume Next|x = 1 / 0|Amber.Echo ""+""|End Sub|End Class|Set a = New D|Amber.Echo ""after "" & Err.Number & TypeName(a)"
+ini = "Class D|Public n, m|Private Sub Class_Initialize|n = 1|x = 1 / 0|m = 2|End Sub|Private Sub Class_Terminate|Amber.Echo ""~""|End Sub|End Class|"
+Child "in Class_Initialize, what it did", ini & "On Error Resume Next|Set a = New D|Amber.Echo Err.Number & "" "" & a.n & TypeName(a.m)"
+Child "in Class_Initialize, New in a Sub", ini & "Sub S|Dim a|Set a = New D|Amber.Echo ""S goes on""|End Sub|S|Amber.Echo ""after"""
+Child "in Class_Initialize, New in a Sub, Resume Next outside", ini & "Sub S|Dim a|Set a = New D|Amber.Echo ""S goes on "" & Err.Number & TypeName(a)|End Sub|On Error Resume Next|S|Amber.Echo ""after "" & Err.Number"
+Child "in Class_Initialize, New in a Sub with Resume Next", ini & "Sub S|On Error Resume Next|Dim a|Set a = New D|Amber.Echo ""S goes on "" & Err.Number & TypeName(a)|End Sub|S|Amber.Echo ""after"""
+Child "in Class_Initialize, New in a Function, Resume Next outside", ini & "Function F|Set F = New D|Amber.Echo ""F goes on""|End Function|On Error Resume Next|Set a = F|Amber.Echo ""after "" & Err.Number & TypeName(a)"
+Child "in Class_Initialize, New as an argument, Resume Next outside", ini & "Sub S(p)|Amber.Echo ""in S "" & TypeName(p)|End Sub|On Error Resume Next|S New D|Amber.Echo ""after "" & Err.Number"
+Child "in Class_Initialize, With New, Resume Next outside", ini & "On Error Resume Next|With New D|Amber.Echo ""in "" & .n|End With|Amber.Echo ""after "" & Err.Number"
+Child "in Class_Initialize of a part, Resume Next outside", ini & "Class O|Public part, m|Private Sub Class_Initialize|Set part = New D|m = 2|End Sub|End Class|On Error Resume Next|Set a = New O|Amber.Echo ""after "" & Err.Number & TypeName(a) & TypeName(a.part) & a.m"
+Child "in Class_Initialize, New in Execute, Resume Next outside", ini & "On Error Resume Next|Execute ""Set a = New D : Amber.Echo 2""|Amber.Echo ""after "" & Err.Number & TypeName(a)"
+Child "in Class_Initialize, New in Eval, Resume Next outside", ini & "On Error Resume Next|Set a = Eval(""New D"")|Amber.Echo ""after "" & Err.Number & TypeName(a)"
+Child "in Class_Terminate of a local, Resume Next outside", "Class D|Private Sub Class_Terminate|x = 1 / 0|Amber.Echo ""not here""|End Sub|End Class|Sub S|Dim a|Set a = New D|Amber.Echo ""in S""|End Sub|On Error Resume Next|S|Amber.Echo ""after "" & Err.Number"
+Child "two Subs deep", "Sub A|B|Amber.Echo ""A goes on""|End Sub|Sub B|x = 1 / 0|Amber.Echo ""B goes on""|End Sub|On Error Resume Next|A|Amber.Echo ""after "" & Err.Number"
+Child "Resume Next in the Sub between", "Sub A|On Error Resume Next|B|Amber.Echo ""A goes on "" & Err.Number|End Sub|Sub B|x = 1 / 0|Amber.Echo ""B goes on""|End Sub|A|Amber.Echo ""after "" & Err.Number|x = 1 / 0|Amber.Echo ""not here"""
+Child "GoTo 0 in a Sub", "Sub A|On Error GoTo 0|x = 1 / 0|Amber.Echo ""not here""|End Sub|On Error Resume Next|A|Amber.Echo ""after "" & Err.Number|x = CInt(""a"")|Amber.Echo Err.Number"
+Child "in an argument", "Sub A(p)|Amber.Echo ""in "" & p|End Sub|On Error Resume Next|A 1 / 0|Amber.Echo ""after "" & Err.Number"
+Child "in an If", "On Error Resume Next|If 1 / 0 Then|Amber.Echo ""then""|Else|Amber.Echo ""else""|End If|Amber.Echo ""after "" & Err.Number"
+Child "in an If on one line", "On Error Resume Next|If 1 / 0 Then Amber.Echo ""then"" Else Amber.Echo ""else""|Amber.Echo ""after "" & Err.Number"
+Child "in an ElseIf", "On Error Resume Next|If False Then|Amber.Echo ""then""|ElseIf 1 / 0 Then|Amber.Echo ""elseif""|Else|Amber.Echo ""else""|End If|Amber.Echo ""after "" & Err.Number"
+Child "in a Do While", "On Error Resume Next|n = 0|Do While 1 / 0|n = n + 1|Amber.Echo ""in"" & n|If n > 2 Then Exit Do|Loop|Amber.Echo ""after "" & Err.Number"
+Child "in a Loop Until", "On Error Resume Next|n = 0|Do|n = n + 1|Amber.Echo ""in"" & n|If n > 2 Then Exit Do|Loop Until 1 / 0|Amber.Echo ""after "" & Err.Number"
+Child "in a While", "On Error Resume Next|n = 0|While 1 / 0|n = n + 1|Amber.Echo ""in"" & n|If n > 2 Then Amber.Quit|Wend|Amber.Echo ""after "" & Err.Number"
+Child "in a For", "On Error Resume Next|For i = 1 To 1 / 0|Amber.Echo ""in "" & i|Next|Amber.Echo ""after "" & Err.Number & TypeName(i)"
+Child "in the start of a For", "On Error Resume Next|i = 7|For i = CInt(""a"") To 2|Amber.Echo ""in "" & i|Next|Amber.Echo ""after "" & Err.Number & TypeName(i) & i"
+Child "in a For Each", "On Error Resume Next|For Each i In 5|Amber.Echo ""in "" & TypeName(i)|Next|Amber.Echo ""after "" & Err.Number"
+Child "in a For Each over Nothing", "On Error Resume Next|For Each i In Nothing|Amber.Echo ""in "" & TypeName(i)|Next|Amber.Echo ""after "" & Err.Number"
+Child "in a For Each over an array without elements", "On Error Resume Next|Dim t()|For Each i In t|Amber.Echo ""in "" & TypeName(i)|Next|Amber.Echo ""after "" & Err.Number"
+Child "in a Select Case", "On Error Resume Next|Select Case 1 / 0|Case 1|Amber.Echo ""1""|Case Else|Amber.Echo ""else""|End Select|Amber.Echo ""after "" & Err.Number"
+Child "in a Case", "On Error Resume Next|Select Case 1|Case 1 / 0|Amber.Echo ""1""|Case 1|Amber.Echo ""2""|Case Else|Amber.Echo ""else""|End Select|Amber.Echo ""after "" & Err.Number"
+Child "in the body of a loop", "On Error Resume Next|For i = 1 To 3|x = 1 / (i - 2)|Amber.Echo i & "" "" & Err.Number|Err.Clear|Next"
+Child "in a function in a loop", "Function F(n)|F = 1 / (n - 2)|End Function|On Error Resume Next|For i = 1 To 3|x = ""old"" : x = F(i)|Amber.Echo x & "" "" & Err.Number|Err.Clear|Next"
+Child "a function that has a result already", "Function F|F = 1|x = 1 / 0|F = 2|End Function|On Error Resume Next|y = 0 : y = F|Amber.Echo y & "" "" & Err.Number"
+Child "in Execute", "On Error Resume Next|Execute ""Amber.Echo 1 : x = 1 / 0 : Amber.Echo 2""|Amber.Echo ""after "" & Err.Number"
+Child "a mistake in Execute", "On Error Resume Next|Execute ""Amber.Echo 1 : x = = 2""|Amber.Echo ""after "" & Err.Number"
+Child "Resume Next in Execute", "Execute ""On Error Resume Next""|x = 1 / 0|Amber.Echo ""after "" & Err.Number"
+Child "Resume Next in Execute in a Sub", "Sub A|Execute ""On Error Resume Next""|x = 1 / 0|Amber.Echo ""after "" & Err.Number|End Sub|A"
+Child "Err after the Sub that caught it", "Sub A|On Error Resume Next|x = 1 / 0|End Sub|A|Amber.Echo Err.Number"
+Child "Err and another On Error", "On Error Resume Next|x = 1 / 0|On Error Resume Next|Amber.Echo Err.Number|x = 1 / 0|On Error GoTo 0|Amber.Echo Err.Number"
+Child "Err and Exit Sub", "Sub A|On Error Resume Next|x = 1 / 0|Exit Sub|End Sub|A|Amber.Echo Err.Number"
+Child "Err after a Sub that works", "Sub A|Amber.Echo ""A "" & Err.Number|End Sub|On Error Resume Next|x = 1 / 0|A|Amber.Echo Err.Number"
+Child "Err.Raise in a function", "Function F|Err.Raise 1234, ""me"", ""text""|End Function|On Error Resume Next|x = F|Amber.Echo Err.Number & Err.Source & Err.Description"
+Child "Err.Raise again", "Sub A|On Error Resume Next|x = 1 / 0|n = Err.Number|On Error GoTo 0|Err.Raise n|End Sub|On Error Resume Next|A|Amber.Echo Err.Number"
+Child "an object that is Nothing", "On Error Resume Next|Set a = Nothing|a.b = 1|Amber.Echo Err.Number|Err.Clear|a.b.c = 1|Amber.Echo Err.Number|Err.Clear|x = a.b|Amber.Echo Err.Number"
+Child "a call that is not there", "On Error Resume Next|NoSuch 1|Amber.Echo Err.Number|Err.Clear|x = NoSuch(1)|Amber.Echo Err.Number|Err.Clear|x = NoSuch.y|Amber.Echo Err.Number"
+
+Amber.Echo "=== Execute and where names live ==="
+Child "a variable of Execute in a Sub", "Sub S|Execute ""Dim q : q = 5""|Amber.Echo q|End Sub|S|Amber.Echo TypeName(q)"
+Child "one that is not declared", "Sub S|Execute ""q = 5""|Amber.Echo q|End Sub|S|Amber.Echo TypeName(q)"
+Child "a procedure", "Sub S|Execute ""Sub T : Amber.Echo """"T"""" : End Sub""|T|End Sub|S|On Error Resume Next|T|Amber.Echo Err.Number"
+Child "a procedure, twice", "Sub S(n)|Execute ""Function T : T = "" & n & "" : End Function""|Amber.Echo T|End Sub|S 1|S 2"
+Child "(on purpose) a class", "Sub S|Execute ""Class C : Public n : End Class""|Set o = New C|Amber.Echo TypeName(o)|End Sub|S|On Error Resume Next|Set o = Nothing : Set o = New C|Amber.Echo Err.Number & TypeName(o)"
+Child "a constant", "Sub S|Execute ""Const k = 5""|Amber.Echo k|End Sub|S|Amber.Echo TypeName(k)"
+Child "ExecuteGlobal in a Sub", "Sub S|ExecuteGlobal ""Const K = 5 : Dim v : v = 6 : Sub T : Amber.Echo K & v : End Sub : Class C : Public n : End Class""|T|End Sub|S|T|Amber.Echo K & v & TypeName(New C)"
+Child "ExecuteGlobal sees no locals", "Sub S|Dim q : q = 5|ExecuteGlobal ""Amber.Echo TypeName(q)""|Execute ""Amber.Echo TypeName(q)""|Amber.Echo Eval(""q"")|End Sub|S"
+Child "(on purpose) a procedure from Execute that calls itself", "Sub S|Execute ""Function T(n) : If n < 2 Then T = 1 Else T = n * T(n - 1)"" & aLf & ""End Function""|Amber.Echo T(5)|End Sub|S"
+Child "a procedure from Execute and the locals around it", "Sub S|Dim q : q = 5|Execute ""Sub T : Amber.Echo TypeName(q) : End Sub""|T|End Sub|S"
+Child "Execute in a method", "Class C|Private p|Public Sub S|p = 3|Execute ""p = p + 1 : Dim q : q = p""|Amber.Echo p & q|End Sub|End Class|Set o = New C|o.S"
+Child "a procedure that is there already", "Sub T|Amber.Echo ""old""|End Sub|Execute ""Sub T : Amber.Echo """"new"""" : End Sub""|T"
+Child "(on purpose) a procedure instead of a variable", "T = 5|Execute ""Sub T : Amber.Echo """"new"""" : End Sub""|Amber.Echo TypeName(T)"
+
+Amber.Echo "=== names that VBScript has given away already ==="
+Child "assigned to", "year = 5|Amber.Echo year"
+Child "counting", "For year = 1 To 2|Amber.Echo year|Next|Amber.Echo year"
+Child "counting, with Resume Next", "On Error Resume Next|For year = 1 To 2|Amber.Echo ""in""|Next|Amber.Echo Err.Number"
+Child "counting, with Option Explicit", "Option Explicit|For year = 1 To 2|Amber.Echo year|Next"
+Child "For Each", "For Each left In Array(1, 2)|Amber.Echo left|Next"
+Child "with Dim", "Dim year|year = 5|Amber.Echo year"
+Child "with Dim further down", "year = 5|Amber.Echo year|Dim year"
+Child "in a Sub", "Sub S|year = 5|Amber.Echo year|End Sub|S"
+Child "counting in a Sub", "Sub S|For year = 1 To 2|Amber.Echo year|Next|End Sub|S"
+Child "For Each in a Sub", "Sub S|For Each left In Array(1, 2)|Amber.Echo left|Next|End Sub|S"
+Child "Dim in a Sub", "Sub S|Dim len|len = 3|Amber.Echo len|End Sub|S|Amber.Echo Len(""abc"")"
+Child "as a parameter", "Sub S(year)|Amber.Echo year|year = 6|Amber.Echo year|End Sub|S 5"
+Child "with Set", "Set left = New Dictionary|Amber.Echo TypeName(left)"
+Child "(on purpose) with ReDim", "ReDim left(2)|left(1) = 5|Amber.Echo left(1)"
+Child "a function of one's own", "Function Left(s, n)|Left = ""mine""|End Function|Amber.Echo Left(""abc"", 1)"
+Child "a variable called as a function", "Dim left|left = 5|Amber.Echo Left(""abc"", 1)"
+Child "an array called as a function", "Dim left(2)|left(1) = 7|Amber.Echo Left(1)"
+Child "date", "On Error Resume Next|date = 5|Amber.Echo Err.Number & TypeName(date)"
+Child "(on purpose) a constant", "Const year = 5|Amber.Echo year"
+Child "(on purpose) a class", "Class Year|Public n|End Class|Set o = New Year|Amber.Echo TypeName(o)"
+Child "a field", "Class C|Public left|End Class|Set o = New C|o.left = 5|Amber.Echo o.left"
+Child "a private field", "Class C|Private year|Public Sub S|year = 5|Amber.Echo year|End Sub|End Class|Set o = New C|o.S"
+Child "not declared, in a method", "Class C|Public Sub S|year = 5|Amber.Echo year|End Sub|End Class|Set o = New C|o.S"
+Child "in Execute", "Execute ""year = 5""|Amber.Echo year"
+Child "in brackets", "Amber.Echo [Year](#1/2/2020#)|[year] = 5|Amber.Echo [year]"
+Child "(on purpose) a constant of VBScript", "aTab = 5|Amber.Echo aTab"
+Child "(on purpose) counting with a constant of VBScript", "For aRed = 1 To 2|Amber.Echo aRed|Next"
+Child "Dim of a constant of VBScript", "Dim aTab|aTab = 5|Amber.Echo aTab"
+Child "(on purpose) a constant of one's own by that name", "Const aTab = 5|Amber.Echo aTab"
+Child "Err", "Err = 5|Amber.Echo Err.Number"
+Child "Dim Err", "Dim Err|Err = 5|Amber.Echo Err"
+Child "a function without its arguments", "x = Left|Amber.Echo TypeName(x)"
+Child "a Sub assigned to", "Sub S|End Sub|S = 5|Amber.Echo TypeName(S)"
+Child "counting with a Sub", "Sub S|End Sub|For S = 1 To 2|Amber.Echo ""in""|Next"
+Child "counting with a constant", "Const c = 1|For c = 1 To 2|Amber.Echo ""in""|Next"
+
+Amber.Echo "=== input ==="
+Child "ReadAll without input", "x = Amber.StdIn.ReadAll|Amber.Echo ""["" & x & ""]"""
+Child "ReadAll after AtEndOfStream", "If Amber.StdIn.AtEndOfStream Then Amber.Echo ""end""|x = Amber.StdIn.ReadAll|Amber.Echo ""["" & x & ""]"""
+Child "ReadLine without input", "x = Amber.StdIn.ReadLine|Amber.Echo ""["" & x & ""]"""
+Child "Read without input", "x = Amber.StdIn.Read(1)|Amber.Echo ""["" & x & ""]"""
+feed = "one" & aCrLf & "two" & aCrLf & aCrLf & "four"
+Child "ReadLine", "Do Until Amber.StdIn.AtEndOfStream|Amber.Echo Amber.StdIn.Line & ""["" & Amber.StdIn.ReadLine & ""]""|Loop|Amber.Echo Amber.StdIn.Line & "","" & Amber.StdIn.Column"
+Child "ReadAll", "x = Amber.StdIn.ReadAll|Amber.Echo Len(x) & Replace(x, aCrLf, ""/"") & Amber.StdIn.AtEndOfStream"
+Child "Read", "x = Amber.StdIn.Read(4) & ""/"" & Amber.StdIn.Read(3) & ""/"" & Amber.StdIn.Read(100)|Amber.Echo Replace(Replace(x, aCr, ""r""), aLf, ""n"") & Amber.StdIn.AtEndOfStream"
+Child "ReadLine, then ReadAll twice", "x = Amber.StdIn.ReadLine & Amber.StdIn.ReadAll|Amber.Echo Len(x)|x = Amber.StdIn.ReadAll|Amber.Echo ""["" & x & ""]"""
+Child "SkipLine and Skip", "Amber.StdIn.SkipLine|Amber.StdIn.Skip 1|Amber.Echo Amber.StdIn.ReadLine & Amber.StdIn.AtEndOfLine & Amber.StdIn.Column"
+feed = ""
+
+Amber.Echo "=== exit codes ==="
+For Each k In Array("", "Amber.Quit", "Amber.Quit 1", "Amber.Quit 255", "Amber.Quit 256", "Amber.Quit 65536", "Amber.Quit -1", "Amber.Quit 1.5", "Amber.Quit 2.5", "Amber.Quit ""7""", "Amber.Quit True", "Amber.Quit Empty", "Amber.Quit 2147483647", "Amber.Quit Null", "Amber.Quit ""x""", "x = 1 / 0", "x = ", "Err.Raise 5", "Err.Raise 1000", "On Error Resume Next|x = 1 / 0", "On Error Resume Next|x = 1 / 0|Amber.Quit Err.Number", "On Error Resume Next|Amber.Quit 9|Amber.Echo ""not here""", "Execute ""Amber.Quit 8""|Amber.Echo ""not here""", "Function F|Amber.Quit 8|End Function|x = Eval(""F"")|Amber.Echo ""not here""", "Amber.Timeout = 1|Do|Loop", "Amber.Echo ""x""|Amber.Quit 2", "On Error Resume Next|Amber.Quit 1, 2|Amber.Echo Err.Number", "Amber.Quit(3)", "Call Amber.Quit(4)", "x = Amber.Quit(5)|Amber.Echo ""not here""", "On Error Resume Next|Amber.Timeout = -1|Amber.Echo Err.Number & "" "" & Amber.Timeout", "On Error Resume Next|Amber.Timeout = ""x""|Amber.Echo Err.Number & "" "" & Amber.Timeout", "Amber.Timeout = 1.6|Amber.Echo Amber.Timeout", "Amber.Timeout = 1|Amber.Timeout = 0|Amber.Sleep 1500|Amber.Echo ""still here""", "Amber.Timeout = 1|Amber.Sleep 1500|Amber.Echo ""still here""")
+    Child k, k
+Next
+For Each k In Array("Amber.Interactive = False|Amber.Echo ""x""|x = 1 / 0")
+    Child "(on purpose) " & k, k
+Next
+
+Amber.Echo "=== where an error is reported ==="
+For Each k In Array("x = 1 / 0", "  x = 1 / 0", "Dim x|x = 1 : x = 1 / 0", "x = 5 + _|  1 / 0", "If 1 / 0 Then x = 1", "If False Then|ElseIf 1 / 0 Then|End If", "If True Then x = 1 / 0 Else x = 2", "For i = 1 To 1 / 0|Next", "For i = 1 To 2 Step 1 / 0|Next", "For Each i In 5|Next", "Do While 1 / 0|Loop", "Do|x = 1|Loop Until 1 / 0", "While 1 / 0|Wend", "Select Case 1 / 0|Case 1|End Select", "Select Case 1|Case 1 / 0|End Select", "With 5|End With", _
+    "Call NoSuch(1)", "NoSuch 1", "x = NoSuch(1)", "x = NoSuch", "Option Explicit|x = 1", "Option Explicit|Dim y|y = x", "Dim a|a.b = 5", "Dim a|a.b", "Set a = 5", "Set a = Nothing|a.b", "Dim a(2)|a(3) = 1", "Dim a(2)|x = 1 + a(3)", "ReDim a(-5)", "Dim a(2)|ReDim a(3)", "Const c = 1|c = 2", "Sub S(a)|End Sub|S", "Sub S(a)|End Sub|S 1, 2", "Function F|F = 1 / 0|End Function|x = 1|x = F", "Class C|Public Property Get P|P = 1 / 0|End Property|End Class|Set o = New C|x = o.P", "Class C|End Class|Set o = New C|o.zz = 1", "Class C|End Class|Set o = New C|x = 1 + o.zz", "Class C|Private Sub Class_Initialize|x = 1 / 0|End Sub|End Class|Set o = New C", "Set o = New NoSuch", "Set o = CreateObject(""No.Such"")", _
+    "x = CInt(""a"")", "x = Mid(""a"", 0)", "x = Left(""abc"", -1) & ""x""", "Err.Raise 1000, ""src"", ""text""", "Sub S|On Error GoTo 0|x = 1 / 0|End Sub|On Error Resume Next|S|On Error GoTo 0|S", "x = 1|:::x = 1 / 0", "x = ""a"" : x = x * 2", "x = (New FileSystem).GetFile(""nosuch"").Size", "Dim d|Set d = New Dictionary|d.Add 1, 1|d.Add 1, 2", "Randomize 1, 2", "x = Array(1)(5)", "x = Split(""a"")(5)")
+    Child k, k
+Next
+For Each k In Array("Execute ""x = 1 / 0""", "Execute ""x = 1"" & aLf & ""  y = 1 / 0""", "Execute ""x = ""|", "x = Eval(""1 / 0"")", "x = Eval(""1 +"")", "ExecuteGlobal ""Sub S"" & aLf & ""x = 1 / 0"" & aLf & ""End Sub""|S")
+    Child "(on purpose) " & k, k
+Next
+Amber.Echo "=== where a mistake in the text is reported ==="
+For Each k In Array("x = ""abc", "Dim 5", "Dim a,", "If x Then|y = 1", "If x|End If", "End If", "Next", "For i = 1|Next", "For i = 1 To 2|x = 1", "Do|x = 1", "Loop", "Wend", "While x|", "Select Case x|Case 1", "Case 1", "Sub S|x = 1", "End Sub", "Sub|End Sub", "Function F(|End Function", "Function F(a b)|End Function", "Class C|x = 1|End Class", "Class C|Public Property Get P|End Class", "With x|y = 1", "Exit Do", "Exit Sub", "Exit For", "Exit Function", "x = 1 y = 2", "x == 1", "x = @", "x = 1 $ 2", "x = &HZ", "x = 1.2.3", "x = 1e", "Set x", "Set x =", "Call", "On Error Goto 5", "On Error Resume", "On Resume Next", "Option Foo", "Const c", "ReDim a", "ReDim Preserve", "Erase", "x.", "x..y", ".x = 1", "x = y z", "Private Sub S|End Function", "x = Not", "x = 5 And", "a(1 = 2", "For Each x|Next", "For Each x In|Next", "Dim If", "Class|End Class", "Sub S|Sub T|End Sub|End Sub", "If x Then y = 1 Else", "x = ""a"" ""b""", "x = [a", "x = a!b", "goto x", "x: y = 1", "rem", "x = 1 ' text", "Dim s|Sub S|End Sub", "Function F(F)|End Function", "Do While x|Loop While y", "x = New", "x = Is", "Default x", "y = 1|  x = (1", "If True Then x = ", "Sub S|  x = 1)|End Sub", "x = 1 +|y = 2", "x = ""a"" & |y = 2", "  Dim 5", "y = 1 : Dim 5", "  If x", "  For i", "y = 1|  End If", "x = ""a|y = 1", "Function F|  F = 1|End Sub", "Class C|  Public Sub S|  End Function|End Class", "If a Then|ElseIf|End If", "Select Case|End Select", "Do Until|Loop", "Set = 5", "Dim x(|", "Const c = ", "Const c = -1", "Public Default Sub S|End Sub", "Property Get P|End Property")
+    Child k, k
+Next
+For Each k In Array("x = ", "x = (1", "x = 1)", "x = 1 +* 2", "x = #13/13/2020#", "Call 5", "x = 1|Option Explicit", "Const c = x", "S(1, 2)", "If x Then Else", "Dim a|Dim a", "  x = ", "y = 1 : x = ", "Amber.Echo ""a"", |y = 1")
+    Child "(on purpose) " & k, k
+Next
+If fso.FileExists(file) Then fso.DeleteFile file

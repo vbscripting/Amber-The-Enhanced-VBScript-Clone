@@ -1,0 +1,36 @@
+' testkit.abs -- what the self-tests share. Not a test itself.
+Dim kitGood, kitBad : kitGood = 0 : kitBad = 0
+
+' The value has to be the same, and so does its type; Integer and Long count as one.
+Sub Eq(what, got, want)
+    Dim same : same = False
+    If Replace(TypeName(got), "Integer", "Long") = Replace(TypeName(want), "Integer", "Long") Then
+        If IsNull(got) Or IsEmpty(got) Then same = True Else same = (got = want)
+    End If
+    If same Then kitGood = kitGood + 1 : Exit Sub
+    kitBad = kitBad + 1
+    Amber.Echo "different: " & what & " gives " & TypeName(got) & " [" & KitText(got) & "], expected " & TypeName(want) & " [" & KitText(want) & "]"
+End Sub
+' The code has to stop with this error number; 0 means it has to work.
+Sub Fails(what, number)
+    Dim n
+    On Error Resume Next
+    ExecuteGlobal what
+    n = Err.Number
+    On Error GoTo 0
+    If n = number Then kitGood = kitGood + 1 : Exit Sub
+    kitBad = kitBad + 1
+    Amber.Echo "different: " & what & " gives error " & n & ", expected " & number
+End Sub
+' All checks in a table: expression, expected value, expression, expected value, ...
+Sub Table(t)
+    Dim i
+    For i = 0 To UBound(t) Step 2 : Eq t(i), Eval(t(i)), t(i + 1) : Next
+End Sub
+Function KitText(v)
+    If IsArray(v) Then KitText = "array" Else If IsNull(v) Then KitText = "Null" Else KitText = CStr(v)
+End Function
+Sub Finish
+    If kitBad = 0 Then Amber.Echo kitGood & " checks, all as expected" Else Amber.Echo kitGood & " checks as expected, " & kitBad & " different"
+    Amber.Quit Abs(CLng(kitBad > 0))
+End Sub

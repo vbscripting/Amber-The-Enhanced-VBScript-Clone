@@ -1,0 +1,153 @@
+' 18_extensions.abs — everything Amber has that VBScript does not.
+'
+' Amber's rule is "mirror VBScript": when behaviour is ambiguous it does what
+' classic VBScript does. This file is the deliberate exception list — the places
+' where Amber adds something, and why. Everything else (Option Explicit,
+' Class, Err, RegExp, Dictionary, the 100+ builtins, #date# literals, bracket
+' identifiers like [End]) behaves exactly as VBScript does and is not listed here.
+'
+' Runs on every platform: the Windows-only pieces are guarded and report instead
+' of failing.
+Option Explicit
+On Error Resume Next
+
+Amber.Echo "=============================================================="
+Amber.Echo " Amber extensions — not present in VBScript"
+Amber.Echo "=============================================================="
+
+' -- 1. Host object and object creation ---------------------------------------
+' The host object is always "Amber". Two separate creation verbs:
+'   New          -> native engine objects, cross-platform, no COM
+'   CreateObject -> real COM/ActiveX, Windows only (unchanged from VBScript)
+Amber.Echo ""
+Amber.Echo "1. Host object + New vs CreateObject"
+Amber.Echo "   host object:  Amber (" & TypeName(Amber) & ")"
+Amber.Echo "   script:       " & Amber.ScriptName
+Amber.Echo "   New          = native objects (cross-platform, COM-free)"
+Amber.Echo "   CreateObject = real COM/ActiveX (Windows only)"
+
+' -- 2. a* constants -----------------------------------------------------------
+' Every vb* constant has an a* counterpart: vbCrLf is aCrLf. Porting is a plain
+' vb -> a substitution on constant names; there are no vb* aliases.
+Amber.Echo ""
+Amber.Echo "2. a* constants replace vb*"
+Amber.Echo "   aCrLf, aTab, aYesNo, aInformation, aTextCompare, ..."
+Amber.Echo "   aString = " & aString & ", aTextCompare = " & aTextCompare
+
+' -- 3. New List ---------------------------------------------------------------
+' VBScript has arrays and Dictionary but no list. This one is ordered, 0-based,
+' and grows without ReDim Preserve.
+Amber.Echo ""
+Amber.Echo "3. New List — ordered collection VBScript lacks"
+Dim L : Set L = New List
+L.Add "pear" : L.Add "apple" : L.Add "fig"
+L.Sort
+Amber.Echo "   sorted:   " & Join(L.ToArray(), ", ")
+L.Reverse
+Amber.Echo "   reversed: " & Join(L.ToArray(), ", ") & "   (Count=" & L.Count & ")"
+
+' -- 4. New Console ------------------------------------------------------------
+' Colours, cursor control, screen clearing and single-key input. VBScript has no
+' console API at all, which is why batch scripts shell out to `color` and `cls`.
+' See 17_console.abs for the full tour.
+Amber.Echo ""
+Amber.Echo "4. New Console — colours, cursor, Cls, ReadKey, Pause"
+Dim c : Set c = New Console
+Amber.Echo "   attached=" & c.Attached & "  size=" & c.Width & "x" & c.Height
+c.Write "   coloured output: "
+c.Write "green", aBrightGreen
+c.Write " / "
+c.WriteLine "red on white", aRed, aWhite
+
+' -- 5. Include ----------------------------------------------------------------
+' Parse-time file inclusion, resolved relative to the including file and applied
+' once per path (safe for diamond and circular includes). VBScript has no
+' equivalent outside .wsf job files. See 12_include.abs.
+Amber.Echo ""
+Amber.Echo "5. Include ""strutil.abs"" — parse-time, no .wsf needed"
+
+' -- 6. New Shell --------------------------------------------------------------
+' A COM-free rewrite of the shell surface: Run/Exec/Environment work everywhere,
+' registry and special folders are Windows-only.
+Amber.Echo ""
+Amber.Echo "6. New Shell — COM-free process/env/registry access"
+Dim sh : Set sh = New Shell
+Dim tmp : tmp = sh.ExpandEnvironmentStrings("%PATH%")
+Amber.Echo "   PATH is " & Len(tmp) & " chars"
+
+' -- 7. New Sound --------------------------------------------------------------
+' WAV combining is pure file I/O and works everywhere; playback and Beep need
+' the Windows build.
+Amber.Echo ""
+Amber.Echo "7. New Sound — WAV combining (all platforms) + playback (Windows)"
+Dim snd : Set snd = New Sound
+Err.Clear
+snd.Beep 440, 80
+If Err.Number <> 0 Then
+    Amber.Echo "   Beep: " & Err.Description
+    Err.Clear
+Else
+    Amber.Echo "   Beep: played"
+End If
+
+' -- 8. Desktop automation ----------------------------------------------------
+' AutoIt-style input and screen access, deliberately split into single-purpose
+' objects rather than one catch-all. Windows-only.
+Amber.Echo ""
+Amber.Echo "8. New Mouse / Screen / Keyboard / Clipboard — Windows-only"
+Dim scr
+Err.Clear
+Set scr = New Screen
+If Err.Number <> 0 Then
+    Amber.Echo "   " & Err.Description
+    Err.Clear
+Else
+    Amber.Echo "   desktop is " & scr.Width & "x" & scr.Height & " px"
+End If
+' Keyboard.Send takes an AutoIt-style raw-mode second argument:
+'   Send "{ENTER}"     -> presses Enter
+'   Send "{ENTER}", 1  -> types the eight literal characters
+Amber.Echo "   Keyboard.Send(keys, 1) types braces literally instead of parsing them"
+
+' -- 9. Unicode text files ----------------------------------------------------
+' UTF-8 by default, with UTF-16LE/BE detected on read via BOM and forced on write
+' through CreateTextFile(path, True) / OpenTextFile(..., -1), including surrogate
+' pairs for emoji. See 15_unicode.abs.
+Amber.Echo ""
+Amber.Echo "9. FileSystem — UTF-8 default, UTF-16LE/BE with BOM detection"
+
+' -- 10. One source, two hosts ------------------------------------------------
+' amber.exe is the console host and amberw.exe the windowed one, both
+' built from a single self-contained C++17 source with no external dependencies.
+Amber.Echo ""
+Amber.Echo "10. Single static binary — amber.exe (console) / amberw.exe (GUI)"
+Amber.Echo "    No Windows Script Host, no COM registration, no .dll to install."
+
+' -- 11. New TextWindow --------------------------------------------------------
+' A window with Unicode text and an input box, for when a message box will not do.
+' Windows-only. See 20_textwindow.abs.
+Amber.Echo ""
+Amber.Echo "11. New TextWindow — output, input and a Submit button in a window (Windows)"
+
+' -- 12. LongLong --------------------------------------------------------------
+' Whole numbers stay exact up to 64 bits. See 19_bignumbers.abs.
+Amber.Echo ""
+Amber.Echo "12. 64-bit whole numbers: 2147483647 * 1000 = " & 2147483647 * 1000 & " (" & TypeName(2147483647 * 1000) & ")"
+
+' -- 13. Mid as a statement ------------------------------------------------------
+' Replaces part of a variable in place, as Visual Basic can and VBScript cannot.
+Dim text : text = "Hello, world"
+Mid(text, 8, 5) = "Amber"
+Amber.Echo ""
+Amber.Echo "13. Mid(text, 8, 5) = ""Amber"" gives: " & text
+
+' -- 14. Standalone programs ---------------------------------------------------
+Amber.Echo ""
+Amber.Echo "14. amber --build script.abs tool.exe --icon tool.ico makes a program of a script"
+
+Amber.Echo ""
+Amber.Echo "=============================================================="
+
+' --- PAUSE (batch equivalent): only waits when this script owns the console,
+' so a double-click stays readable while piped/prompt/GUI runs are unaffected.
+Dim keepOpen : Set keepOpen = New Console : keepOpen.KeepOpen

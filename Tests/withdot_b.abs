@@ -1,0 +1,14 @@
+' withdot_b.abs
+
+' The workarounds, kept separate so a parse error in the bare form cannot hide them.
+Dim d : Set d = New Dictionary
+d.Add "k", "v"
+Dim n
+With d
+    Amber.Echo "parenthesised:"
+    Amber.Echo (.Count)
+    n = .Count
+    Amber.Echo "assignment: " & n
+    Amber.Echo "concatenated: " & .Count
+End With
+Amber.Echo "=== END B ==="

@@ -1,0 +1,7 @@
+# not for GitHub: Microsoft's documentation, notes, test output
+Help/vbscript-documentation.pdf
+Source/Prompt.txt
+*.Note
+Share/
+desktop.ini
+Tests/results*.txt

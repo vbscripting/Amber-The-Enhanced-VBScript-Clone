@@ -1,0 +1,74 @@
+' selftest_objects.abs -- Dictionary, List, RegExp and FileSystem.
+' The first, third and fourth stand in for Microsoft's objects and behave like them.
+Include "testkit.abs"
+Dim d, l, re, fs, root, k, s, x, i, t, f
+
+' ---- Dictionary ----
+Function SameKey(a, b) : Dim c : Set c = New Dictionary : c.Add a, 1 : SameKey = c.Exists(b) : End Function
+Table Array("SameKey(1, 1.0)", True, "SameKey(1, CByte(1))", True, "SameKey(1, ""1"")", False, "SameKey(""a"", ""A"")", False, "SameKey(True, -1)", True, "SameKey(Empty, 0)", True, "SameKey(Empty, """")", True, "SameKey(0, """")", False, "SameKey(Null, Null)", True, "SameKey(Null, Empty)", False, "SameKey(CDate(5), 5)", True)
+Set d = New Dictionary : d.CompareMode = 1 : d.Add "Key", 1 : Eq "text compare", d.Exists("KEY"), True : Fails "d.CompareMode = 0", 5
+Set d = New Dictionary : Eq "reading a missing key", d.Item(10), Empty : Eq "adds it", d.Count, 1 : Fails "d.Add 10, 1", 457 : Fails "d.Remove 11", 32811
+Set d = New Dictionary : d.Add "a", 1 : d.Add "b", 2 : d.Add "c", 3 : d.Key("b") = "x" : Eq "renaming keeps the place", Join(d.Keys, "") & d("x"), "axc2" : Fails "d.Key(""x"") = ""a""", 457 : Fails "d.Key(""no"") = ""y""", 32811
+s = "" : For Each k In d : s = s & k : d.Remove k : Next : Eq "removing while walking", s & d.Count, "axc0"
+d.Add 1, 0 : d.Add 2, 0 : s = "" : For Each k In d : s = s & k : If k < 4 Then d.Add k + 2, 0
+Next : Eq "adding while walking", s, "12345" : d.RemoveAll : Eq "no keys", UBound(d.Keys), -1
+Class Worth : Public n : Public Default Property Get Value : Value = n : End Property : End Class
+Set k = New Worth : k.n = 5 : d("w") = k : Eq "without Set an item gets the value", TypeName(d("w")), "Integer" : d("w") = New List : Eq "or the object when it has none (Amber)", TypeName(d("w")), "List" : Fails "d(""w"", 1)", 450 : Fails "Set d.Key(""w"") = d", 438 : Fails "d.Count = 1", 450 : Fails "d.NoSuch = 1", 438
+Set d("o") = New List : Eq "an object as item", TypeName(d("o")), "List" : d("arr") = Array(1, 2) : x = d("arr") : x(0) = 9 : Eq "an array as item is a copy", d("arr")(0), 1
+
+' ---- List (Amber) ----
+Set l = New List : l.Add 3 : l.Add 1 : l.Add 2 : l.Sort : Eq "sorted", Join(l.ToArray, ""), "123" : l.Insert 1, "x" : l.Swap 0, 3 : Eq "insert and swap", Join(l.ToArray, ""), "3x21" : Eq "remove", l.Remove("x"), True : Eq "not there", l.Remove("x"), False : l.RemoveAt 0 : l.Reverse : Eq "removed and reversed", Join(l.ToArray, ""), "12"
+Eq "index", l.IndexOf(2) & l.Contains(5) & l.First & l.Last & l.Count, "1False122" : Fails "k = l(5)", 9 : l.Clear : Eq "cleared", l.Count, 0
+
+' ---- RegExp ----
+Set re = New RegExp : re.Global = True
+Function Found(p, text)
+    Dim m, n : re.Pattern = p : Found = ""
+    For Each m In re.Execute(text)
+        Found = Found & m.FirstIndex & "=" & m.Value
+        For n = 0 To m.SubMatches.Count - 1 : Found = Found & "(" & m.SubMatches(n) & ")" : Next
+        Found = Found & " "
+    Next
+End Function
+Function Swapped(p, text, r) : re.Pattern = p : Swapped = re.Replace(text, r) : End Function
+Table Array("Found(""(\w)(\d)"", ""a1 b2"")", "0=a1(a)(1) 3=b2(b)(2) ", "Found(""a*"", ""baa"")", "0= 1=aa 3= ", "Found(""(x)?y"", ""y"")", "0=y() ", "Found(""a.c"", ""a"" & aLf & ""c abc"")", "4=abc ", "Found(""[^\d\s]+"", ""12 ab"")", "3=ab ", "Found(""\bis\b"", ""this is"")", "5=is ", "Found(""a{2,3}?"", ""aaaa"")", "0=aa 2=aa ", "Found(""(?=b)."", ""ab"")", "1=b ", "Found(""\x41\u0042"", ""AB"")", "0=AB ")
+Table Array("Swapped(""(\w+) (\w+)"", ""one two"", ""$2 $1"")", "two one", "Swapped(""b"", ""abc"", ""[$&$`$'$$]"")", "a[bac$]c", "Swapped(""x*"", ""ab"", ""-"")", "-a-b-", "Swapped(""(b)"", ""abc"", ""$1$2"")", "ab$2c")
+re.IgnoreCase = True : Eq "ignoring case", Found(ChrW(233), ChrW(201)), "0=" & ChrW(201) & " " : re.IgnoreCase = False : re.MultiLine = True : Eq "lines", Found("^.$", "a" & aCrLf & "b" & aLf & "c"), "0=a 3=b 5=c " : re.MultiLine = False
+Function Marked(m, one, at, whole) : Marked = "[" & m & one & at & Len(whole) & "$1]" : End Function
+Function Short(m) : Short = m : End Function
+Class Bare : Public n : End Class
+re.Pattern = "(a)|b" : Eq "a function makes the replacement", re.Replace("xab", GetRef("Marked")), "x[aa13$1][b23$1]" : Fails "k = re.Replace(""a"", GetRef(""Short""))", 450 : Fails "k = re.Replace(""a"", New Bare)", 438 : Fails "re.Global = Null", 13 : Fails "re.Pattern = d", 13 : Fails "k = re.Execute(""a"")(0)(1)", 451
+Fails "re.Test Null", 13 : Fails "k = re.Replace(""a"", Null)", 13 : Fails "re.Pattern = ""("" : re.Test ""a""", 5020 : Fails "re.Pattern = ""["" : re.Test ""a""", 5019 : Fails "re.Pattern = ""*a"" : re.Test ""a""", 5018 : Fails "re.Pattern = ""[z-a]"" : re.Test ""a""", 5021 : Fails "re.Pattern = "")"" : re.Test ""a""", 5017
+
+' ---- FileSystem: works in a folder of its own ----
+Set fs = New FileSystem : root = fs.BuildPath(fs.GetSpecialFolder(2).Path, "amber_" & fs.GetTempName) : fs.CreateFolder root
+Function P(name) : P = fs.BuildPath(root, name) : End Function
+Sub Put(name, text) : Dim t : Set t = fs.CreateTextFile(P(name), True) : t.Write text : t.Close : End Sub
+Function Slurp(name) : Dim t : Slurp = "" : Set t = fs.OpenTextFile(P(name)) : If Not t.AtEndOfStream Then Slurp = t.ReadAll
+t.Close : End Function
+Put "t.txt", "" : For Each i In Array(0, 3, 9, 10) : Fails "fs.OpenTextFile P(""t.txt""), " & i, 5 : Next
+Set t = fs.OpenTextFile(P("t.txt"), 8) : Fails "k = t.Read(1)", 54 : Fails "k = t.ReadLine", 54 : Fails "k = t.AtEndOfStream", 54 : t.Close : Set t = fs.OpenTextFile(P("t.txt")) : Fails "t.Write ""x""", 54 : Eq "an empty file (Amber)", t.AtEndOfStream & t.ReadAll & t.ReadAll, "True" : Fails "k = t.ReadLine", 62 : t.Close : Fails "k = t.Read(1)", 91
+Set t = fs.OpenTextFile(P("t.txt"), 8, False, -1) : t.Close : Eq "Unicode mark written at once", fs.GetFile(P("t.txt")).Size, 2 : Set t = fs.OpenTextFile(P("t.txt"), 8, False, -2) : t.Write "ab" : t.Close : Eq "appending in the same encoding", fs.GetFile(P("t.txt")).Size, 6 : Eq "reading it back", Slurp("t.txt"), "ab"
+s = "caf" & ChrW(233) & " 100" & ChrW(8364) & " " & ChrW(55357) & ChrW(56842) : Put "u.txt", s : Eq "accents and symbols", Slurp("u.txt"), s : Set t = fs.CreateTextFile(P("w.txt"), True, True) : t.Write s : t.Close : Eq "the same as UTF-16", Slurp("w.txt"), s
+Put "l.txt", "one" & aCrLf & "two" & aCr & "2" & aLf & aLf & "end" : Set t = fs.OpenTextFile(P("l.txt")) : s = "" : Do Until t.AtEndOfStream : s = s & t.Line & "[" & Replace(t.ReadLine, aCr, "~") & "]" : Loop : Eq "lines of a file", s, "1[one]2[two~2]3[]4[end]" : t.Close
+Set t = fs.OpenTextFile(P("l.txt")) : Eq "Read", t.Read(2), "on" : t.Skip 1 : Eq "at the end of the line", t.AtEndOfLine, True : t.SkipLine : Eq "line and column", t.Line & t.Column, "21" : Fails "k = t.Read(-1)", 5 : t.Close
+Fails "fs.CreateTextFile P(""l.txt""), False", 58 : Fails "fs.OpenTextFile P(""none.txt"")", 53 : Fails "fs.OpenTextFile P(""none/none.txt"")", 76 : Fails "fs.GetFile root", 53 : Fails "fs.GetFolder P(""none"")", 76 : Fails "fs.CreateFolder root", 58 : Fails "fs.DeleteFile P(""none*"")", 53 : Fails "fs.DeleteFolder P(""none"")", 76
+fs.CreateFolder P("a") : Put "a/1.txt", "one" : Put "a/2.log", "three" : fs.CreateFolder P("a/in") : Put "a/in/3.txt", "x" : Set f = fs.GetFolder(P("a")) : Eq "a folder", f.Files.Count & f.SubFolders.Count & f.Size, "219"
+fs.CopyFolder P("a"), P("b") : Eq "copied with what is in it", Slurp("b/in/3.txt"), "x" : Fails "fs.CopyFolder P(""a""), P(""b""), False", 58 : fs.CopyFile P("a/*.txt"), P("b/in") & "/" : Eq "copied by pattern", fs.GetFolder(P("b/in")).Files.Count, 2 : Fails "fs.CopyFile P(""a/*.zip""), P(""b"") & ""/""", 53
+fs.GetFile(P("b/1.txt")).Attributes = 1 : Fails "fs.DeleteFile P(""b/1.txt"")", 70 : fs.DeleteFile P("b/1.txt"), True : Eq "read-only, forced", fs.FileExists(P("b/1.txt")), False
+Fails "fs.MoveFile P(""a/1.txt""), P(""a/2.log"")", 58 : fs.MoveFile P("a/1.txt"), P("moved.txt") : Eq "moved", Slurp("moved.txt") & fs.FileExists(P("a/1.txt")), "oneFalse" : Fails "fs.MoveFolder P(""none""), P(""c"")", 76 : Fails "fs.MoveFolder P(""a""), P(""b"")", 58 : fs.MoveFolder P("a"), P("c") : Eq "moved folder", Slurp("c/2.log"), "three"
+Set f = fs.GetFile(P("moved.txt")) : f.Name = "renamed.txt" : Eq "renamed", f.Name & fs.FileExists(P("renamed.txt")), "renamed.txtTrue" : f.Delete : Eq "deleted", fs.FileExists(P("renamed.txt")), False
+Put "grow.txt", "one" & aCrLf : Set t = fs.OpenTextFile(P("grow.txt")) : s = t.ReadLine & t.AtEndOfStream : Set f = fs.OpenTextFile(P("grow.txt"), 8) : f.Write "two" & aCrLf : f.Close : Eq "a reader sees what is added", s & t.AtEndOfStream & t.ReadLine & t.AtEndOfStream, "oneTrueFalsetwoTrue" : t.Close
+s = String(40000, "x") & ChrW(233) : Put "long.txt", s & aCrLf & s : Set t = fs.OpenTextFile(P("long.txt")) : Eq "accents far into a long file", (t.ReadLine = s) & (t.ReadAll = s), "TrueTrue" : t.Close : Set t = fs.OpenTextFile(P("long.txt"), 8) : t.Write ChrW(8364) : t.Close : Eq "added in the same encoding", Right(Slurp("long.txt"), 2), ChrW(233) & ChrW(8364)
+Fails "fs.GetFile """"", 5 : Fails "fs.OpenTextFile """"", 5 : Fails "k = fs.GetFolder(root).Files(1).Name", 5 : Eq "nothing to add", fs.BuildPath("a", ""), "a" : Fails "For Each k In fs : Next", 438 : Fails "fs.FileExists Null", 13 : Eq "names", TypeName(fs.GetFolder(root).Files) & TypeName(fs.GetFolder(root).SubFolders) & TypeName(fs.Drives), "FilesFoldersDrives"
+Put "s.txt", "one" : fs.CopyFile P("s.txt"), P("s.txt") : fs.MoveFile P("s.txt"), P("s.txt") : Eq "copied and moved onto itself", Slurp("s.txt"), "one" : fs.CreateFolder P("z") : fs.CreateFolder P("z/in") : Put "z/in/x.txt", "x"
+Fails "fs.CopyFolder P(""z""), P(""z/in"")", 5 : fs.CopyFile P("s.txt"), P("z") : Eq "a file goes into the folder (Amber)", Slurp("z/s.txt"), "one" : Fails "fs.MoveFile P(""s.txt""), P(""z"")", 58 : fs.DeleteFile P("z") : Eq "the name of a folder is no file to delete", fs.FolderExists(P("z")), True : fs.CreateFolder P("made") & "/" : Eq "a separator at the end", fs.FolderExists(P("made")), True
+Put "null.txt", Null : Eq "Null is an empty text (Amber)", fs.GetFile(P("null.txt")).Size & Slurp("null.txt"), "0" : fs.DeleteFile P("null.txt")
+Set f = fs.GetFile(P("s.txt")) : Fails "f.Size = 1", 450 : Fails "f.NoSuch = 1", 438 : f.Delete : Eq "a file that is gone still has its name (Amber)", f.Name & (f.Path = P("s.txt")) & (f & "" = f.Path) & TypeName(f.ParentFolder), "s.txtTrueTrueFolder" : Fails "k = f.Size", 53 : Fails "k = f.DateCreated", 53 : Fails "k = fs.GetFolder(root).Files("""").Name", 5 : Fails "k = fs.GetFolder(root).Files(""*"").Name", 5 : Put "s.txt", "a" & aCrLf & "bc" : Set t = fs.OpenTextFile(P("s.txt"), 8) : Eq "appending goes on counting", t.Line & t.Column, "23" : Fails "t.WriteBlankLines -1", 5 : t.Close
+Fails "k = d.Count(1)", 451 : Fails "k = d.Exists(1, 2)", 450 : Fails "k = re.Test(""a"", ""b"")", 450 : Fails "k = fs.FileExists(""a"", 1)", 450 : Fails "k = f.Path(1)", 451 : Fails "k = Amber.Arguments.Count(1)", 451 : Fails "Amber.Timeout = -1", 5 : Fails "k = fs.Drives & """"", 450 : Fails "k = Amber.Arguments & """"", 450 : Fails "k = fs.GetFolder(root).Files & """"", 450
+Put "one.txt", "1" : Put "two.txt", "2" : s = "" : For Each k In fs.GetFolder(root).Files
+    If s = "" Then s = k.Name : fs.DeleteFile P("*.txt") Else s = s & "?"
+Next : Eq "what goes meanwhile is not visited", InStr(s, "?"), 0
+Fails "fs.CopyFile P(""a*/x""), P(""y"")", 5 : Fails "fs.CopyFile P(""a""), P(""b*"")", 5 : Fails "fs.CreateTextFile P(""none"") & ""/""", 76
+fs.DeleteFolder root, True : Eq "cleaned up", fs.FolderExists(root), False
+Finish

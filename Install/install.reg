@@ -1,0 +1,166 @@
+Windows Registry Editor Version 5.00
+
+; ============================================================
+;  Amber Script (.abs) file association
+;
+;  Put these files in C:\Amber first:
+;      amber.exe        console host
+;      amberw.exe       windowed host
+;      Amber.ico        icon of .abs files and of New > Amber Script
+;      Compiled.ico     icon given to compiled programs
+;
+;  Want another folder? Replace C:\\Amber everywhere below, and
+;  keep the backslashes doubled. Want another editor? See "Edit".
+;
+;  AFTER IMPORTING: restart Explorer (Task Manager > Windows
+;  Explorer > Restart) or log off and on. Drop handlers and
+;  context-menu verbs are cached, so importing alone is not
+;  enough. If a .abs file still opens with the wrong program,
+;  check HKEY_CURRENT_USER\Software\Microsoft\Windows\
+;  CurrentVersion\Explorer\FileExts\.abs\UserChoice, which
+;  overrides everything here.
+;
+;  On Windows 11 these verbs appear under "Show more options"
+;  rather than in the short default right-click menu.
+;
+;  remove.reg takes all of this out again.
+; ============================================================
+
+; --- Extension -> ProgID ---
+[HKEY_CLASSES_ROOT\.abs]
+@="Amber"
+"Content Type"="text/plain"
+"PerceivedType"="text"
+
+; ------------------------------------------------------------
+;  Right-click New > Amber Script
+;
+;  NullFile creates an empty script and always works. Windows
+;  takes the menu label from the ProgID's friendly name below
+;  ("Amber Script") and the icon from its DefaultIcon, so there
+;  is nothing else to register.
+;
+;  To have new scripts start from a skeleton instead, copy
+;  template.abs into C:\Windows\ShellNew, then replace the
+;  NullFile line below with:
+;      "FileName"="template.abs"
+;  Use the bare file name, not a full path: Windows looks in
+;  %SystemRoot%\ShellNew, and a full path is unreliable.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\.abs\ShellNew]
+"NullFile"=""
+
+; Lets Windows Search index script contents.
+[HKEY_CLASSES_ROOT\.abs\PersistentHandler]
+@="{5e941d80-bf96-11cd-b579-08002b30bfeb}"
+
+; --- File type (ProgID) ---
+[HKEY_CLASSES_ROOT\Amber]
+@="Amber Script"
+"FriendlyTypeName"="Amber Script File"
+
+[HKEY_CLASSES_ROOT\Amber\DefaultIcon]
+@="C:\\Amber\\Amber.ico"
+
+; ------------------------------------------------------------
+;  Double-click: the verb named here
+;
+;  "open" is window mode. Make it "open-console" to have a
+;  double-click start scripts in a console window.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell]
+@="open"
+
+; ------------------------------------------------------------
+;  Open in window mode
+;  Amber.Echo becomes a popup and no console is created.
+;  %1 is the script, %* passes on any files dropped onto it.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell\open]
+@="Open in &window mode"
+"Icon"="C:\\Amber\\Amber.ico"
+
+[HKEY_CLASSES_ROOT\Amber\shell\open\command]
+@="\"C:\\Amber\\amberw.exe\" \"%1\" %*"
+
+; ------------------------------------------------------------
+;  Open in console mode
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell\open-console]
+@="&Open in console mode"
+"Icon"="C:\\Amber\\Amber.ico"
+
+[HKEY_CLASSES_ROOT\Amber\shell\open-console\command]
+@="\"C:\\Amber\\amber.exe\" \"%1\" %*"
+
+; ------------------------------------------------------------
+;  Open in console and keep it open
+;  For a script with no Console.KeepOpen at the end, or one that
+;  fails before reaching it -- cmd /k holds the window so the
+;  error stays readable. Delete this block if you do not want it.
+;  The nested quoting is deliberate; cmd requires it.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell\open-console-keep]
+@="Open in console and &keep open"
+"Icon"="C:\\Amber\\Amber.ico"
+
+[HKEY_CLASSES_ROOT\Amber\shell\open-console-keep\command]
+@="cmd.exe /k \"\"C:\\Amber\\amber.exe\" \"%1\" %*\""
+
+; ------------------------------------------------------------
+;  Edit
+;
+;  Opens the script in Notepad, which every Windows has. For
+;  another editor put its path in the last line, for instance:
+;      @="\"C:\\Program Files\\Notepad++\\notepad++.exe\" \"%1\""
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell\edit]
+@="&Edit"
+"Icon"="notepad.exe,0"
+
+[HKEY_CLASSES_ROOT\Amber\shell\edit\command]
+@="notepad.exe \"%1\""
+
+; ------------------------------------------------------------
+;  Compile to .exe
+;
+;  Builds a standalone program beside the script, keeping its
+;  name: report.abs becomes report.exe.
+;
+;  amberw.exe does the work, so no console flashes up and the
+;  "built ..." confirmation, or any error, is a message box.
+;  With --gui the result is a windowed program; without it, a
+;  console program.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shell\compile]
+@="Compile to *.e&xe"
+"Icon"="C:\\Amber\\Compiled.ico"
+
+[HKEY_CLASSES_ROOT\Amber\shell\compile\command]
+@="\"C:\\Amber\\amberw.exe\" --build \"%1\" --gui --icon \"C:\\Amber\\Compiled.ico\""
+
+[HKEY_CLASSES_ROOT\Amber\shell\compile-console]
+@="Compile to console *.e&xe"
+"Icon"="C:\\Amber\\Compiled.ico"
+
+[HKEY_CLASSES_ROOT\Amber\shell\compile-console\command]
+@="\"C:\\Amber\\amberw.exe\" --build \"%1\" --icon \"C:\\Amber\\Compiled.ico\""
+
+; ------------------------------------------------------------
+;  Drag & drop files onto a .abs script
+;  {86C86720-42A0-1069-A2E8-08002B30309D} is the shell drop
+;  handler used by .bat and .exe files. It appends each dropped
+;  file's full path to the command line, where %* picks them up
+;  and Amber.Arguments then sees them.
+; ------------------------------------------------------------
+[HKEY_CLASSES_ROOT\Amber\shellex\DropHandler]
+@="{86C86720-42A0-1069-A2E8-08002B30309D}"
+
+; ------------------------------------------------------------
+;  Make Explorer notice the New entry
+;
+;  Explorer does not scan the registry when it builds the New
+;  submenu; it reads a cached list of extensions from the key
+;  below. Deleting it makes Windows rebuild the list.
+; ------------------------------------------------------------
+[-HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Discardable\PostSetup\ShellNew]

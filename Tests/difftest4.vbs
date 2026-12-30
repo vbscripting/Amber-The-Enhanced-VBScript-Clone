@@ -4,7 +4,7 @@
 ' LongLong rung's interaction with Hex/Oct and integer division, and locale
 ' coercion in arithmetic.
 '   cscript //nologo difftest4.vbs > vbs4.txt
-'   directive.exe difftest4.ds > ds4.txt
+'   amber.exe difftest4.abs > ds4.txt
 On Error Resume Next
 Dim r
 Dim d1 : d1 = CDate("2020-03-04")

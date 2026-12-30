@@ -3,7 +3,7 @@
 ' Round 2 -- concentrating on type identity and coercion, where round 1 found
 ' every deviation.
 '   cscript //nologo difftest2.vbs > vbs2.txt
-'   directive.exe difftest2.ds > ds2.txt
+'   amber.exe difftest2.abs > ds2.txt
 
 On Error Resume Next
 Dim r

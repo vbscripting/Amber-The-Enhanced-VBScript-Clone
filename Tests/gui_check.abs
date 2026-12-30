@@ -1,0 +1,62 @@
+' gui_check.abs -- every kind of window, and the keyboard, mouse, clipboard and
+' sound objects, on a real desktop. You look, the script asks. The answers go to
+' results_gui.txt. Start it with gui_check.cmd, or: amberw.exe gui_check.abs
+Option Explicit
+Dim fs, log, sh, s, tw, kb, m, scr, clip, snd, old, x, y
+Set fs = New FileSystem : Set sh = New Shell
+Set log = fs.CreateTextFile(fs.BuildPath(Amber.ScriptPath, "results_gui.txt"), True)
+Note "Amber " & Amber.Version & ", " & Now & ", screen " & (New Screen).Width & "x" & (New Screen).Height
+
+Note "message box: " & Answer(MsgBox("1. A message box in the normal Windows style." & aCrLf & "The second button (No) should have the focus. Is that so?", aYesNo + aQuestion + aDefaultButton2, "Message box"))
+s = InputBox("2. Type the word  caf" & ChrW(233) & "  and press Enter." & aCrLf & "This is the second line, with an & in it.", "Input box", "replace me")
+Note "input box: " & TypeName(s) & " [" & s & "]"
+s = InputBox("3. Press Cancel here.", "Input box")
+Note "cancelled input box: " & TypeName(s)
+Amber.Echo "4. This is Amber.Echo in the windowed build:", 1.5, "and", ChrW(8364), "- press OK."
+Note "popup that closes itself: " & sh.Popup("5. Do nothing: this closes by itself after two seconds.", 2, "Popup", aInformation)
+
+Set tw = New TextWindow
+tw.Title = "Text window " & ChrW(233)
+tw.WriteLine "6. The text window: accents " & ChrW(233) & ChrW(232) & ", euro " & ChrW(8364) & ", a smile " & ChrW(55357) & ChrW(56842)
+s = tw.Prompt("Type your name below and click Submit: ")
+Note "text window, submit: [" & s & "]"
+tw.SubmitOnEnter = True
+s = tw.Prompt("Now type two words and press Enter: ")
+Note "text window, enter: [" & s & "]"
+tw.WriteLine "7. Hands off for a moment, the script types here itself."
+Amber.Sleep 700
+Set kb = New Keyboard : tw.Activate : Amber.Sleep 500
+kb.Send "Hello {+} wrld{LEFT 3}o{END}{!} " & ChrW(233) & ChrW(8364) : Amber.Sleep 500
+Note "typed by the script: [" & Replace(tw.InputText, aCrLf, "|") & "]"
+kb.Send "+({LEFT 2})" : Amber.Sleep 200 : kb.Send "x", 1 : Amber.Sleep 300
+Note "shift and arrows: [" & Replace(tw.InputText, aCrLf, "|") & "]"
+tw.InputText = ""
+tw.WriteLine "8. Now close this window with the cross in the corner."
+tw.WaitForClose
+Note "closed: " & tw.IsClosed & ", lines kept: " & UBound(Split(tw.Text, aCrLf))
+
+Set m = New Mouse : Set scr = New Screen : x = m.X : y = m.Y
+m.Move 200, 150 : Amber.Sleep 100 : Note "mouse: " & m.X & "," & m.Y & ", pixel " & Hex(scr.PixelColor(200, 150))
+m.Move 400, 300, 5 : Note "mouse, slowly: " & m.X & "," & m.Y : m.Move x, y
+If MsgBox("9. The next check replaces the text on your clipboard for a moment and puts it back. All right?", aYesNo + aQuestion, "Clipboard") = aYes Then
+    Set clip = New Clipboard : old = clip.Get
+    clip.Set "caf" & ChrW(233) & " " & ChrW(8364) & aCrLf & "line 2" : Note "clipboard: [" & Replace(clip.Get, aCrLf, "|") & "]"
+    clip.Clear : Note "cleared: [" & clip.Get & "]"
+    If old <> "" Then clip.Set old
+End If
+Set snd = New Sound : snd.Beep 800, 200
+If fs.FileExists(fs.GetSpecialFolder(0).Path & "\Media\chimes.wav") Then snd.Play fs.GetSpecialFolder(0).Path & "\Media\chimes.wav", True
+Note "sound: " & Answer(MsgBox("10. Did you hear a beep and a chime?", aYesNo + aQuestion, "Sound"))
+s = InputBox("Last one: did anything look wrong, cut off or strange? If so, type what.", "Anything else?")
+Note "remarks: [" & s & "]"
+log.Close
+x = MsgBox("Done, thank you. After this an error message about line 55 appears on purpose; that is the last window.", aInformation, "Ready")
+On Error GoTo 0
+Err.Raise 1000, "gui_check", "This error is on purpose. It should name the script, a line and code 800A03E8."
+
+Function Answer(button)
+    If button = aYes Then Answer = "yes" Else Answer = "NO"
+End Function
+Sub Note(text)
+    log.WriteLine text
+End Sub

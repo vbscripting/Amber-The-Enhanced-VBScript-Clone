@@ -1,0 +1,7 @@
+# Keep every file exactly as it is. The checksums in Help/MANIFEST.txt count on it,
+# and .cmd and .reg files need their Windows line endings.
+* -text
+
+# On GitHub: colours for Amber scripts, and Amber itself counts as the C++ it is.
+*.abs linguist-language=VBScript
+Tests/** linguist-vendored

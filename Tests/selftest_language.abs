@@ -1,0 +1,204 @@
+' selftest_language.abs -- the language itself: types, operators, statements, errors.
+' Every expected value here is what VBScript gives, unless it says "Amber".
+Include "testkit.abs"
+SetLocale 1033
+Dim v10, n10, text, nul, i, j, s, a, b, o, k
+
+' ---- numbers ----
+Table Array("TypeName(1)", "Integer", "TypeName(32768)", "Long", "TypeName(&H7FFF)", "Integer", "TypeName(&H8000)", "Long", "&HFFFF", -1, "&HFFFF&", 65535, "&O17", 15, "TypeName(1.0)", "Double", "TypeName(1E3)", "Double")
+Table Array("-3^2", 9.0, "2^3^2", 64.0, "-7 \ 2", -3, "-7 Mod 3", -1, "7 / 2", 3.5, "TypeName(4 / 2)", "Double", "TypeName(7.5 \ 2)", "Long", "2 + 3 * 4 ^ 2 \ 5", 11, "10 Mod 4 * 2", 2, "1 - 2 - 3", -4)
+Table Array("TypeName(32767 + 1)", "Long", "TypeName(CByte(255) + CByte(1))", "Integer", "TypeName(CByte(1) + 1)", "Integer", "TypeName(CSng(1) * 1)", "Single", "TypeName(CSng(1) * CLng(1))", "Double", "TypeName(CCur(1) * 1.5)", "Double", "TypeName(CCur(2) * 3)", "Currency", "True + True", -2)
+Table Array("CStr(1/3)", "0.333333333333333", "CStr(1/30)", "3.33333333333333E-02", "CStr(0.00001)", "0.00001", "CStr(5/50025*100)", "9.99500249875063E-03", "CStr(1E15)", "1E+15", "CStr(0.1+0.2)", "0.3", "CStr(CSng(1/3))", "0.3333333", "CStr(123456789012345.6)", "123456789012346")
+Table Array("CInt(2.5)", 2, "CInt(3.5)", 4, "CLng(-2.5)", -2, "Round(2.5)", 2.0, "Round(3.14159, 2)", 3.14, "Int(-2.5)", -3.0, "Fix(-2.5)", -2.0, "Hex(-1)", "FFFF", "Hex(CLng(-1))", "FFFFFFFF", "Oct(8)", "10", "CInt(""&HFF"")", 255, "CDbl(""(5)"")", -5.0)
+Table Array("CStr(Round(-0.4))", "0", "CStr(282519407003428.5)", "282519407003429", "CStr(CSng(334867.25))", "334867.3", "CStr(CCur(462467464135246.0625))", "462467464135246.0625", "CStr(CCur(""922337203685477.5807""))", "922337203685477.5807", "Round(6.44977786878576E+37, 2) = 6.44977786878576E+37", True)
+Table Array("Hex(True)", "FFFF", "TypeName(CByte(200) + Empty)", "Byte", "TypeName(CByte(0) - Empty)", "Byte", "TypeName(Empty / 5)", "Single", "TypeName(-CByte(0))", "Byte", "TypeName(-CByte(1))", "Integer")
+Fails "k = 1 / 0", 11 : Fails "k = 0 / 0", 6 : Fails "k = CInt(32768)", 6 : Fails "k = CByte(-1)", 6 : Fails "k = 2 ^ 1024", 6 : Fails "k = (-8) ^ 0.5", 5 : Fails "k = CInt(""12abc"")", 13 : Fails "k = CDbl("""")", 13 : Fails "k = 5 Mod 0", 11 : Fails "k = Sqr(-1)", 5
+' Amber: whole numbers go on where VBScript changes to a Double
+Table Array("TypeName(2147483647 + 1)", "LongLong", "CStr(9007199254740992 + 1)", "9007199254740993", "CStr(3000000000 * 3)", "9000000000", "TypeName(9223372036854775807 + 1)", "Double", "Hex(4294967296)", "100000000")
+
+' ---- text ----
+Table Array("""a"" & 1 & Null & Empty & True", "a1True", """5"" + 3", 8.0, """5"" + ""3""", "53", "Null & Null", Null, "Null + 1", Null, "Len(""h"" & ChrW(233) & ChrW(8364))", 3, "Len(ChrW(55357) & ChrW(56842))", 2, "Mid(""abcdef"", 2, 3)", "bcd", "InStr(1, ""aBc"", ""b"", 1)", 2, "InStrRev(""abcabc"", ""b"")", 5)
+Table Array("Replace(""aaaa"", ""a"", ""b"", 3)", "bb", "Replace(""aaaa"", ""a"", ""b"", 1, 2)", "bbaa", "UBound(Split(""""))", -1, "Split(""a,b,c"", "","", 2)(1)", "b,c", "Join(Array(1, 2.5, ""x""), ""-"")", "1-2.5-x", "StrComp(""a"", ""B"", 1)", -1, "StrReverse(""abc"")", "cba", "String(3, ""xy"")", "xxx", "Trim(""  x "")", "x", "UCase(ChrW(233))", ChrW(201))
+Table Array("Escape(""a b"" & ChrW(233) & ChrW(8364))", "a%20b%E9%u20AC", "Unescape(""%u20AC%E9"")", ChrW(8364) & ChrW(233), "AscW(Chr(128))", 8364, "Asc(ChrW(8364))", 128, "FormatNumber(1234.5, 2)", "1,234.50", "FormatNumber(-0.5, 2, 0)", "-.50", "FormatNumber(-0.004)", "-0.00", "FormatCurrency(-0.004)", "($0.00)", "FormatPercent(1/4, 1)", "25.0%", "LenB(""abc"")", 6)
+Fails "k = Mid(""abc"", 0)", 5 : Fails "k = Left(""abc"", -1)", 5 : Fails "k = Space(-1)", 5 : Fails "k = Asc("""")", 5 : Fails "k = CStr(Null)", 94
+s = "" : For i = 1 To 5 : s = s & ("a" & i) & ("b" & ("c" & i)) : Next : Eq "concatenation in brackets", s, "a1bc1a2bc2a3bc3a4bc4a5bc5"
+
+' ---- comparing: a literal is converted to fit, a variable is not ----
+v10 = "10" : n10 = 10 : text = "abc" : nul = Null
+Table Array("v10 = 10", True, "v10 = n10", False, """10"" = n10", True, """10"" = 10", True, "v10 > n10", True, "text > n10", True, "n10 = ""10.0""", False, "Empty = """"", True, "Empty = 0", True, "nul = nul", Null, "True = -1", True, """a"" < ""B""", False, "CSng(0.1) = 0.1", True)
+Table Array("False And Null", False, "True Or Null", True, "True And Null", Null, "Not 5", -6, "5 And 3", 1, "5 Xor 3", 6, "True Eqv False", False, "False Imp Null", True, "300 Imp Null", -301, "Null Imp 300", 300, "True Imp Null", Null, "Null Imp 0", Null, "Not 1 = 2", True, "IsNull(Not Null)", True)
+Fails "If text Then k = 1", 13 : Fails "k = Array(1) = 1", 13
+
+' ---- dates ----
+Table Array("DateSerial(2020, 14, -5)", DateSerial(2021, 1, 26), "DateSerial(99, 1, 1)", DateSerial(1999, 1, 1), "DateAdd(""m"", 1, #1/31/2021#)", #2/28/2021#, "DateAdd(""yyyy"", 1, #2/29/2020#)", #2/28/2021#, "TypeName(#1/2/2020# - 1)", "Date", "TypeName(#1/2/2020# - #1/1/2020#)", "Double", "TypeName(#1/2/2020# * 1)", "Double")
+Table Array("DateDiff(""yyyy"", #12/31/2020#, #1/1/2021#)", 1, "DateDiff(""ww"", #12/31/2020#, #1/4/2021#)", 1, "DateDiff(""w"", #12/31/2020#, #1/4/2021#)", 0, "DateDiff(""h"", #1/1/2020 23:59#, #1/2/2020 00:01#)", 1, "DatePart(""ww"", #1/1/2016#, 2, 2)", 53, "Weekday(#3/4/2020#, 2)", 3, "Hour(CDate(-1.25))", 6)
+Table Array("CStr(#3/4/2020#)", "3/4/2020", "CStr(#1:05:00 PM#)", "1:05:00 PM", "CStr(#3/4/2020 1:05 PM#)", "3/4/2020 1:05:00 PM", "CDbl(#13:05:00#)", 785 / 1440, "IsDate(""2020-13-31"")", False, "IsDate(""12/31/2020"")", True, "IsNumeric(Now)", False, "MonthName(3, True)", "Mar", "VarType(Now)", 7, "FormatDateTime(#1:05:00 PM#, 4)", "13:05", "FormatDateTime(#1:05:00 AM#, 4)", "01:05", "FormatDateTime(#3/4/2020 1:05 PM#, 2)", "3/4/2020")
+
+Table Array("CStr(TimeSerial(0, 0, -1))", "12:00:01 AM", "CDbl(TimeSerial(-1, 0, 0))", -1 / 24, "DateAdd(""d"", 1.9, #1/1/2020#)", #1/2/2020#, "DatePart(""ww"", #1/1/2024#, 1, 2)", 1, "DateDiff(""s"", #1/1/1900#, #1/1/2100#)", 6311433600.0, "DateDiff(""h"", CDate(-1.51), CDate(1.25))", 41)
+Fails "k = DateValue(""5"")", 13 : Fails "k = TimeValue(""5"")", 13 : Fails "k = CDate(""20200203"")", 13
+
+' ---- arrays ----
+a = Array(1, 2, 3) : b = a : b(0) = 9 : Eq "a copied array is a copy", a(0), 1
+a = Array(Array(1, 2), 3) : a(0)(1) = 7 : Eq "an array in an array", a(0)(1), 7
+ReDim a(2, 3) : a(1, 2) = "x" : ReDim Preserve a(2, 5) : Eq "ReDim Preserve", a(1, 2) & UBound(a, 2), "x5" : Fails "ReDim Preserve a(3, 5)", 9
+ReDim a(1.5) : Eq "bounds are rounded", UBound(a), 2 : a("1") = "one" : Eq "a text as index", a(1), "one" : Fails "k = a(3)", 9 : Fails "k = a(0, 0)", 9
+Dim fixed(2) : fixed(1) = 5 : Fails "ReDim fixed(5)", 10 : Erase fixed : Eq "Erase empties a fixed array", fixed(1), Empty : ReDim a(2) : Erase a : Fails "k = UBound(a)", 9
+s = "" : ReDim a(1, 1) : a(0, 0) = "a" : a(1, 0) = "b" : a(0, 1) = "c" : a(1, 1) = "d" : For Each i In a : s = s & i : Next : Eq "For Each over two dimensions", s, "abcd"
+
+' ---- statements ----
+s = 0 : For i = 0.1 To 0.5 Step 0.1 : s = s + 1 : Next : Eq "steps of 0.1", s, 5
+For i = 3 To 1 : s = "never" : Next : Eq "a loop that does not run", i, 3 : For i = 1 To 3 : Next : Eq "after the loop", i, 4
+s = 0 : Do : s = s + 1 : If s = 4 Then Exit Do
+Loop While s < 10 : Eq "Exit Do", s, 4
+Function Pick(x)
+    Select Case x
+        Case 1, 2 : Pick = "low"
+        Case "10" : Pick = "text ten"
+        Case 10 : Pick = "ten"
+        Case Else : Pick = "else"
+    End Select
+End Function
+Eq "Select Case 2", Pick(2), "low" : Eq "Select Case ""10""", Pick("10"), "text ten" : Eq "Select Case Null", Pick(Null), "else" : Eq "Select Case 99", Pick(99), "else"
+If 1 = 2 Then
+    s = "a"
+ElseIf 2 = 2 Then s = "b"
+Else
+    s = "c"
+End If : Eq "ElseIf", s, "b"
+If True Then s = 1 : s = s + 1 Else s = 5 : s = 6
+Eq "one-line If", s, 2
+s = "a" & _
+    "b" : Eq "a continued line", s, "ab" : Rem a remark
+Dim [a name with spaces], [End] : [a name with spaces] = 1 : [end] = 2 : Eq "names in brackets", [a name with spaces] + [End], 3
+Const LATER = 5 : Eq "a constant", LATER, 5 : Fails "LATER = 6", 501
+
+' ---- procedures ----
+Function Bump(x) : x = x + 1 : Bump = x : End Function
+Function Keep(ByVal x) : x = x + 1 : Keep = x : End Function
+k = 1 : Eq "by reference", Bump(k) + k, 4 : k = 1 : Eq "by value", Keep(k) + k, 3 : k = 1 : Eq "in brackets", Bump((k)) + k, 3
+a = Array(1, 2) : Bump a(1) : Eq "an element by reference", a(1), 3
+Sub Early(ByRef x) : x = "set" : Exit Sub : x = "too far" : End Sub
+Early k : Eq "Exit Sub", k, "set" : Call Early(s) : Eq "Call", s, "set"
+Function Fact(n) : If n < 2 Then Fact = 1 Else Fact = n * Fact(n - 1)
+End Function : Eq "recursion", Fact(10), 3628800
+Function Deep(n) : Deep = Deep(n + 1) : End Function : Fails "k = Deep(1)", 28
+Set o = GetRef("Fact") : Eq "GetRef", o(5), 120
+
+' ---- Execute and Eval ----
+Sub Local(ByRef out) : Dim q : q = 1 : Execute "q = q + 1 : Dim r : r = 5" : out = q & r : End Sub
+Local k : Eq "Execute sees the locals", k, "25" : ExecuteGlobal "Function Added(x) : Added = x * 2 : End Function" : Eq "ExecuteGlobal", Added(4), 8
+k = 3 : Eq "Eval compares", Eval("k = 3"), True
+
+' ---- errors ----
+Sub Stumble : k = 1 : k = 1 / 0 : k = 2 : End Sub
+On Error Resume Next
+Stumble : Eq "an error leaves the procedure", k & " " & Err.Number, "1 11" : Err.Clear
+Err.Raise 1000, "me", "my text" : Eq "Err.Raise", Err.Number & Err.Source & Err.Description, "1000memy text" : Err.Clear
+k = 5 : k = CInt("x") : Eq "a failed assignment changes nothing", k, 5 : Eq "the error stays", Err.Number, 13 : Err.Clear
+On Error GoTo 0
+Fails "NoSuchSub 1", 13 : Fails "k = 5 : k.x = 1", 424 : Fails "Set k = 5", 424 : Fails "Set k = Nothing : k.x", 424 : Fails "Err.Raise 0", 5
+Fails "x = ", 1002 : Fails "k = (1", 1006 : Fails "Next", 1055 : Fails "k = ""abc", 1033 : Fails "For i = 1", 1013 : Fails "Exit For", 1039 : Fails "Option Explicit : undeclared = 1", 500
+
+' ---- classes ----
+Class Box
+    Public plain, log
+    Private hidden, items(3)
+    Private Sub Class_Initialize : plain = 5 : hidden = 1 : End Sub
+    Public Default Property Get Value : Value = plain : End Property
+    Public Property Let Value(x) : plain = x : End Property
+    Public Property Get Item(i) : Item = items(i) : End Property
+    Public Property Let Item(i, x) : items(i) = x : End Property
+    Public Function Add(x) : Add = plain + x : End Function
+    Public Property Get Self : Set Self = Me : End Property
+End Class
+Dim b1, b2 : Set b1 = New Box : Set b2 = b1 : b2.plain = 6
+Eq "one object, two names", b1.plain, 6 : Eq "the default member", b1 + 1, 7 : Eq "Is", b1.Self Is b2, True : Eq "TypeName", TypeName(b1), "Box" : b1.Value = 8 : Eq "Property Let", b1.Add(2), 10
+b1.Item(2) = "two" : Eq "a property with an index", b1.Item(2), "two" : k = b1 : Eq "without Set the value is stored", k, 8
+With b1 : .plain = 3 : With New Box : .plain = b1.plain + 1 : k = .plain : End With : k = k & .plain : End With : Eq "With in With", k, "43"
+Fails "k = b1.hidden", 438 : Fails "k = b1.nothing_like_it", 438 : Fails "b1.Self = 1", 438 : Fails "k = b1.Item(9)", 9
+Dim order : order = ""
+Class Mark
+    Public name
+    Private Sub Class_Terminate : order = order & name : End Sub
+End Class
+Sub Scope : Dim m : Set m = New Mark : m.name = "a" : End Sub
+Scope : Eq "Class_Terminate at the end of a procedure", order, "a" : Set k = New Mark : k.name = "b" : Set k = Nothing : Eq "Class_Terminate on Nothing", order, "ab"
+
+' ---- details that only a comparison with VBScript itself brings up ----
+Table Array("CStr(CCur(""123456789.1234"") * CCur(""98765.4321""))", "12193263123451.1812", "CStr(CCur(""0.0001"") * CCur(""0.5""))", "0", "CStr(CCur(""0.0003"") * CCur(""0.5""))", "0.0002", "DatePart(""ww"", #12/31/2021#, 6, 2)", 1, "DateSerial(-1, 1, 1)", #1/1/1999#, "InStr(1, ""stra"" & ChrW(223) & ""e"", ""SS"", 1)", 5, "InStr(1, ChrW(230) & ""on"", ""AE"", 1)", 1, "Replace(""x"" & ChrW(230) & ""x"", ""ae"", ""-"", 1, -1, 1)", "x-x", "Trim(ChrW(12288) & ""x"" & ChrW(12288))", "x", "1" & ChrW(160) & "+" & ChrW(8194) & "1", 2)
+Fails "k = CCur(""922337203685477"") * CCur(10)", 6 : Fails "k = Round(2.5, 17)", 5 : Fails "ReDim zq(-2)", 7
+s = "" : For k = 1 To 2 Step "0.5" : s = s & k & TypeName(k) & " " : Next : Eq "the type of a counter", s, "1Double 1.5Double 2Double " : s = "" : For k = 32766 To 32768 : s = s & TypeName(k) : Next : Eq "its type from both ends", s, "LongLongLong"
+Sub Library(code) : ExecuteGlobal code : End Sub                                ' the usual way to include a file
+Library "Const LIB_N = 5 : Dim lib_v : lib_v = LIB_N * 2 : Function LibF(x) : LibF = x + LIB_N : End Function : Class LibC : Public n : End Class"
+Eq "a library that a Sub includes", LIB_N & lib_v & LibF(1) & TypeName(New LibC), "5106LibC"
+Sub Inside(ByRef out) : Execute "Function Twofold(x) : Twofold = x * 2 : End Function" : out = Twofold(4) : End Sub
+Inside k : Eq "a function made by Execute in a Sub", k, 8 : Fails "k = Twofold(4)", 13
+Function MarkOf(n) : Set MarkOf = New Mark : MarkOf.name = n : End Function
+Function Mention : order = order & "!" : Mention = "" : End Function
+order = "" : k = MarkOf("a").name & MarkOf("b").name & Mention() : Eq "objects without a name live until the statement ends", order, "!ba"
+Sub Three : Dim p, q, r : Set r = MarkOf("r") : Set p = MarkOf("p") : Set q = MarkOf("q") : End Sub
+order = "" : Three : Eq "the locals go last one first", order, "rqp"
+
+' ---- how long an object without a name lives, and what an object is worth ----
+Function Mark2(text) : order = order & text : Mark2 = text : End Function
+Sub Drops(ByVal a, b) : order = order & b : Set a = Nothing : order = order & "!" : End Sub
+order = "" : Drops MarkOf("t"), "in" : Mark2 "next" : Eq "a Sub lets go of it", order, "int!next"
+order = "" : k = CStr(MarkOf("1") Is MarkOf("2")) : Mark2 "next" : Eq "last one first", order, "21next"
+order = "" : For Each k In Array(MarkOf("t").name, 2) : Mark2 k : Next : Eq "gone before a For Each starts", order, "tt2"
+order = "" : For k = Len(MarkOf("a").name) To Len(MarkOf("bb").name) : Mark2 k : Next : Eq "gone before a For starts", order, "bba12"
+order = "" : Select Case MarkOf("t").name
+    Case MarkOf("c").name : Mark2 "no"
+    Case "t" : Mark2 "yes"
+End Select : Eq "gone before a Case starts", order, "ctyes"
+order = "" : k = Eval("MarkOf(""t"").name") & Mark2("more") : Eq "gone when Eval is done", order, "tmore"
+order = "" : k = TypeName(New Mark) & Mark2("more") : Eq "New without a name", order, "more"
+Class Plain1 : Public p : Public Default Property Get Value : Value = p : End Property : End Class
+Class Chain1 : Public list(2) : Public Default Property Get Value : Set Value = New Plain1 : End Property : Public Function Fn(x) : End Function : End Class
+Dim o1, o2 : Set o1 = New Plain1 : o1.p = 2 : Set o2 = New Chain1 : k = o2 : Eq "one default member deep", TypeName(k) & VarType(o2) & IsNumeric(o2), "Plain19False"
+k = Array(5, 6, 7) : Eq "an object as an index", k(o1), 7 : Fails "s = k(Nothing)", 13 : Fails "s = Nothing & ""x""", 91 : Fails "s = (New Mark = 5)", 438 : Fails "s = New Mark + 1", 438 : Fails "o2.Fn(1) = 2", 438 : Fails "k = Me", 438
+
+' ---- what only shows after an error ----
+On Error Resume Next : s = ""
+For k = 1 To Null : s = s & "in" : Next : s = s & Err.Number & " " : Err.Clear
+For year = 1 To 2 : s = s & "in" : Next : s = s & Err.Number & " " : Err.Clear
+With 1 / 0 : s = s & Err.Number : Err.Clear : .x = 1 : s = s & " " & Err.Number & " " : End With : Err.Clear
+Select Case Array(1) : Case 5 : s = s & "in" & Err.Number : Case Else : s = s & "else" : End Select
+Err.Clear : Err = 5 : s = s & " " & Err.Number : Err.Clear : On Error GoTo 0 : Eq "after an error", s, "in92 in501 11 424 in13 5"
+Sub Within : Execute "zz1 = 5 : Const zz2 = 6 : Dim zz3 : zz3 = 7" : k = zz1 & zz2 & zz3 : End Sub
+Within : Eq "Execute in a Sub makes globals", k & TypeName(zz1) & TypeName(zz2) & TypeName(zz3), "567IntegerIntegerEmpty" : Fails "zz2 = 8", 501 : Fails "k = nosuch()", 13
+
+' ---- Amber: what VBScript gets wrong, or refuses for no good reason; see EXPECTED_DIFFS.md ----
+Dim e1, e2, z1(2) : k = Not e1 : k = e2 And 1 : k = Not z1(1) : If Not e1 Then k = e1 Or e2 Xor 1
+Eq "looking at an Empty variable does not change it", TypeName(e1) & TypeName(e2) & TypeName(z1(1)), "EmptyEmptyEmpty"
+Class Wrong : Public name
+    Private Sub Class_Initialize : name = "w" : order = order & "+" : k = 1 / 0 : order = order & "?" : End Sub
+    Private Sub Class_Terminate : order = order & "-" & name : End Sub
+End Class
+order = "" : On Error Resume Next : Set o = New Wrong : k = Err.Number & Err.Description : On Error GoTo 0
+Eq "error in Class_Initialize, Resume Next: the object as far as it got", TypeName(o) & o.name & order & k, "Wrongw+11Division by zero" : Set o = Nothing : Eq "and its end", order, "+-w"
+Table Array("text = 1", False, "text <> 1", True, "1 = text", False, "text = #1/2/2020#", False, """x"" = 1", False, "#1/2/2020# <> ""x""", True, "Pick(""x"")", "else", """12"" = 12", True, """12x"" = 12", False, """"" = 0", False)
+Fails "k = (text > 1)", 13 : Fails "k = (1 >= """")", 13 : Fails "k = (""x"" < #1/2/2020#)", 13                ' but this is a question without an answer
+k = "abc" : s = "" : Select Case 5 : Case k, "abc" : s = "text" : Case 5 : s = "number" : End Select : Eq "a text is no number", s, "number"
+s = "" : Select Case "abc" : Case Is > 5, Is <= 5, 1 To 9 : s = "number" : Case Is <> 5 : s = "text" : End Select : Eq "nor in Case Is", s, "text"
+Table Array("CStr(Fix(-0.3))", "0", "CStr(Round(-0.5))", "0", "CStr(-0.0)", "0", "FormatNumber(-0.0)", "0.00", "DatePart(""ww"", #12/29/2003#, 2, 2)", 1, "DatePart(""ww"", #12/31/2023#, 1, 2)", 1, "DatePart(""ww"", #12/28/2003#, 2, 2)", 52)
+Table Array("TimeValue(0.5)", #12:00:00 PM#, "TimeValue(43831.75)", #6:00:00 PM#, "DateValue(43831.5)", #1/1/2020#, "TimeSerial(0, 0, 100000)", CDate(100000 / 86400), "DateSerial(1900, 1, 43830)", #1/1/2020#, "Round(1250, -2)", 1200, "Round(-1350.5, -2)", -1400.0, "CStr(Round(CCur(155.5), -1))", "160", "TypeName(Round(32767, -1))", "Long", "Round(5, -1)", 0, "Round(3000000050, -2)", CLngLng(3000000000))
+Fails "k = TimeSerial(0, 0, 1E12)", 6 : Fails "k = DateSerial(10000, 1, 1)", 5 : Fails "k = Round(1, -17)", 5 : Fails "Err.Raise 70000", 70000
+Function Finds(x) : Set Finds = Nothing : End Function
+k = New Mark : Eq "Set can be left out", TypeName(k), "Mark" : Fails "k = Finds(5)", 91 : Eq "but Nothing is no value", TypeName(k), "Mark" : k = o1 : Eq "and a value comes first", k, 2
+Function Made(n) : Made = New Mark : Made.name = n : End Function
+Class Holder : Public it, list(2) : End Class
+Set o = New Holder : o.it = Made("m") : o.list(1) = o : z1(0) = o1.p : z1(1) = New Mark : Eq "in a function, a field and an element", o.it.name & TypeName(o.list(1)) & z1(0) & TypeName(z1(1)), "mHolder2Mark" : o.list(1) = Empty
+Class OneWay : Public it : Public Property Let ByLet(x) : Set it = x : End Property : Public Property Set BySet(x) : Set it = x : End Property : End Class
+Set o = New OneWay : Set o.ByLet = o1 : k = TypeName(o.it) : o.BySet = New Mark : Eq "a property with only Let or only Set", k & TypeName(o.it), "Plain1Mark" : Fails "o.BySet = 5", 438 : Fails "Set o.ByLet = 5", 424
+Dim dd, ll : Set dd = New Dictionary : Set ll = New List : dd("k") = Array(1, 2) : k = dd("k") : dd("k")(0) = "in" : ll.Add dd("k"), 2 : ll(0)(1) = "list" : Eq "an array in a Dictionary or List changes where it is", dd("k")(0) & dd("k")(1) & Join(ll(0), "") & Join(k, ""), "in2inlist12"
+Set o = New Holder : o.list(1) = Array(1, Array(2, 3)) : o.list(1)(1)(0) = "deep" : Set o.it = dd : o.it("k")(1) = "field" : Set dd("o") = o : dd("o").list(1)(0) = "far" : Eq "and in a field", o.list(1)(0) & o.list(1)(1)(0) & dd("k")(1), "fardeepfield"
+Fails "dd(""none"")(0) = 1", 13 : Fails "dd(""k"")(9) = 1", 9 : Fails "ll(9)(0) = 1", 9
+Class Faulty : Public Default Property Get Value : Value = Err.NoSuch : End Property : End Class
+Fails "k = New Faulty", 438 : Eq "the value of a value", o2.list(0) & (New Chain1 & "x"), "x" : Fails "k = o2 + CStr(Null)", 94
+z1(2) = 1 : fixed = z1 : fixed(2) = 5 : Eq "a fixed array can become something else", TypeName(fixed) & fixed(2) & z1(2), "Variant()51" : fixed = "text" : Eq "even a text", fixed, "text"
+o.list = Split("a b") : Eq "a field too", o.list(1), "b" : Eq "a round trip", TypeName(CDate(CStr(TimeSerial(0, 0, 3661)))), "Date"
+
+' ---- Amber's extras ----
+k = CLngLng("9223372036854775807") : Eq "CLngLng", CStr(k), "9223372036854775807" : Fails "k = CLngLng(""9223372036854775808"")", 6
+s = "abcdef" : Mid(s, 2, 3) = "XY" : Eq "Mid as a statement", s, "aXYdef"
+Finish

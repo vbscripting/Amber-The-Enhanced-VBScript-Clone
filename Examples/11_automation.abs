@@ -1,0 +1,89 @@
+' 11_automation.abs — Screen, Mouse, Keyboard, Clipboard and Sound.
+'
+' Desktop automation in the style of AutoIt, one object per device. These need
+' Windows; elsewhere each of them says so. Joining WAV files, which is also part of
+' Sound, works everywhere.
+'
+' Nothing here clicks or types: that would land in whatever window is in front.
+' The lines that do are in the comments, to copy from.
+Option Explicit
+On Error Resume Next
+
+Function Works                     ' was the last step all right? If not, say why
+    Works = (Err.Number = 0)
+    If Not Works Then Amber.Echo "  " & Err.Description
+    Err.Clear
+End Function
+
+Amber.Echo "=== Screen ==="
+Dim scr : Set scr = New Screen
+If Works Then
+    Amber.Echo "  size:           " & scr.Width & " x " & scr.Height
+    Amber.Echo "  pixel at 10,10: &H" & Right("00000" & Hex(scr.PixelColor(10, 10)), 6) & "  (red, green, blue)"
+End If
+
+Amber.Echo "=== Mouse ==="
+Dim m, x, y : Err.Clear : Set m = New Mouse
+If Works Then
+    x = m.X : y = m.Y
+    Amber.Echo "  cursor at " & x & "," & y
+    m.Move x + 80, y, 3            ' a third argument makes the movement visible
+    m.Move x, y, 3
+    Amber.Echo "  went for a walk and came back to " & m.X & "," & m.Y
+    ' m.Click                      ' left, where it is
+    ' m.Click "right", 400, 300    ' button, x, y
+    ' m.Click "left", 400, 300, 2  ' a double-click
+    ' m.Down "left" : m.Move 500, 400, 5 : m.Up "left"      ' drag
+    ' m.Wheel "down", 3
+End If
+
+Amber.Echo "=== Keyboard ==="
+Dim kb : Err.Clear : Set kb = New Keyboard
+If Works Then
+    Amber.Echo "  ready"
+    ' kb.Send "Hello{ENTER}"       ' {TAB} {F5} {LEFT 5} ...  + is Shift, ^ Ctrl, % Alt
+    ' kb.Send "^a{DEL}"            ' select all, delete
+    ' kb.Type "50% {literally}"    ' no special keys
+    ' kb.Down "shift" : kb.Send "{RIGHT 4}" : kb.Up "shift"
+End If
+
+Amber.Echo "=== Clipboard ==="
+Dim clip, before : Err.Clear : Set clip = New Clipboard
+If Works Then
+    before = clip.Get
+    If before = "" Then
+        Amber.Echo "  no text on it now, so this example leaves it alone"
+    Else
+        clip.Set "copied by Amber"
+        Amber.Echo "  now holds:  [" & clip.Get & "]"
+        clip.Set before
+        Amber.Echo "  and what you had on it is back"
+    End If
+End If
+
+Amber.Echo "=== Sound ==="
+Dim snd, fs, chimes : Err.Clear : Set snd = New Sound : Set fs = New FileSystem
+snd.Beep 880, 150
+If Works Then
+    Amber.Echo "  beep"
+    chimes = fs.GetSpecialFolder(0).Path & "\Media\chimes.wav"
+    If fs.FileExists(chimes) Then
+        snd.Play chimes, True      ' True waits until it is finished
+        Amber.Echo "  " & fs.GetFileName(chimes)
+    End If
+End If
+
+Amber.Echo "=== Joining WAV files (everywhere) ==="
+If fs.FileExists("a.wav") And fs.FileExists("b.wav") Then
+    snd.Create "combined.wav"
+    snd.Append "a.wav"             ' the first file decides the format
+    snd.Append "b.wav"             ' the others must have the same one
+    If Works Then Amber.Echo "  combined.wav: " & FormatNumber(snd.Duration, 2) & " seconds"
+    snd.Close
+Else
+    Amber.Echo "  put an a.wav and a b.wav next to this script to join them"
+End If
+
+' --- PAUSE (batch equivalent): only waits when this script owns the console, so a
+' double-click stays readable while prompt/piped/GUI runs are unaffected.
+Dim keepOpen : Set keepOpen = New Console : keepOpen.KeepOpen

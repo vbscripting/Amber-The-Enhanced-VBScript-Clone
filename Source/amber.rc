@@ -1,0 +1,33 @@
+// Icon, version information and manifest for amber.exe and amberw.exe.
+// Optional: amber.cpp builds without it. With MinGW:
+//     windres amber.rc -O coff -o amber.res
+// and add amber.res to the compile command. With MSVC:  rc amber.rc
+#include <windows.h>
+
+1 ICON "../Icon/Amber.ico"
+1 RT_MANIFEST "amber.manifest"
+
+1 VERSIONINFO
+FILEVERSION    1,1,0,0
+PRODUCTVERSION 1,1,0,0
+FILEOS         VOS_NT_WINDOWS32
+FILETYPE       VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",     "Tom Schrauwen"
+            VALUE "FileDescription", "Amber Script Host"
+            VALUE "FileVersion",     "1.1.0"
+            VALUE "InternalName",    "amber"
+            VALUE "LegalCopyright",  "Copyright (c) 2026 Tom Schrauwen. MIT License."
+            VALUE "ProductName",     "Amber"
+            VALUE "ProductVersion",  "1.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -1,11 +1,11 @@
 ' difftest5.vbs
 
 ' Round 5 -- string semantics on non-ASCII text, the Chr/Asc family, remaining
-' Null propagation, and the byte-oriented B functions Directive does not have yet.
+' Null propagation, and the byte-oriented B functions Amber does not have yet.
 ' All non-ASCII text is built with ChrW so both files stay pure ASCII and no
 ' encoding difference can confuse the comparison.
 '   cscript //nologo difftest5.vbs > vbs5.txt
-'   directive.exe difftest5.ds > ds5.txt
+'   amber.exe difftest5.abs > ds5.txt
 On Error Resume Next
 Dim r
 Dim eacute : eacute = ChrW(233)          ' e with acute
@@ -75,7 +75,7 @@ Err.Clear : r = Sqr(Null)               : Chk "Sqr(Null)", r
 Err.Clear : r = Hex(Null)               : Chk "Hex(Null)", r
 
 Say ""
-Say "=== the byte-oriented family (Directive has none of these yet) ==="
+Say "=== the byte-oriented family ==="
 Err.Clear : r = LenB("abc")             : Chk "LenB(""abc"")", r
 Err.Clear : r = LenB(eacute)            : Chk "LenB(eacute)", r
 Err.Clear : r = LenB(pair)              : Chk "LenB(surrogate pair)", r

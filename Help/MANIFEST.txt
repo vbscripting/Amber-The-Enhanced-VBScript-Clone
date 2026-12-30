@@ -1,0 +1,92 @@
+Amber 1.1.0 - file list
+
+A VBScript-compatible scripting language. MIT licence, one C++17 source file, no dependencies.
+Start with README.md. Installing: see "Installing on Windows" there.
+
+  Install/   amber.exe (console), amberw.exe (windowed), registry files, template for new scripts
+  Source/    amber.cpp, and the optional resource script for icon and version information
+  Examples/  twenty small scripts
+  Help/      API_REFERENCE.md: everything Amber has
+  Tests/     run_tests.cmd runs them all; gui_check.cmd shows every window
+  Icon/      the icons used by install.reg
+
+SHA-256                                                                SIZE  FILE
+64eb64498260a34e4f3d9a222ad4fc98a4c5bed8b9e9eb526e3b3e7e0390dc50      294  .gitattributes
+1e802debec9e8e918de57a30b57b5402899cafa44239f26ff751a17f883334ab      159  .gitignore
+47801bb888fca5f06e4ea498401abd9a35cb980057c9679ccf7058cdfafb5d1b      538  Examples/01_hello.abs
+a7a6e3d473b57471667399587c2afa53a68e5536608333d82c541e66ec812d03      755  Examples/02_control_flow.abs
+d8c05a93d92f0f1efcdac03bd707ca600857cbe53c5b941274de5c7f6f15bcd6      523  Examples/03_procedures.abs
+8cbf7d65f16acfb0accc91af99552373ee1aa2a97d9b34039e37fdbdde39a473     1072  Examples/04_classes.abs
+36cdeba766a6175ff7a39751e8efd430df8580286b588d4e8e41cf1a8e1587ec     1158  Examples/05_list.abs
+11d59cedc5c9cb74d26de257ebc18a85d9640673560114b2784d51bd7696640b      547  Examples/06_dictionary.abs
+30b878c453ba7c899f29877606f4a8dd5d84172b152691ed5e806e6ca68de0bc     1219  Examples/07_files.abs
+1821181f105c6b8743a5a413bcb3399025da0cc371e4a20efaed20d0778a23ba      790  Examples/08_regex.abs
+b9f66f0932fbfd44071bd8a610354b31149380d97d6ed88465878f86e6514ccb      662  Examples/09_console_io.abs
+177853ba296b1426b7c1580fbb84e55498636846c73300bb2728e425b2d2c593      751  Examples/10_error_handling.abs
+b79625e4cd0a7e1a7736f3b887bcd78ea8ee7c7109789b1d993bc9679c717ee7     3361  Examples/11_automation.abs
+31409cc3208255f919ad3502e73c596dbbd2250e8dedc951c5e4f4a1ae923268     1032  Examples/12_include.abs
+4c51e30495db834329f18325a6479b5ff6ab6af3b8250809e78574135c3f72e1     1035  Examples/13_arguments.abs
+f99fed5d41a1c09aa4b7aae3c39f293ce630c78d26260016822f2bef962451fa     1931  Examples/14_shell.abs
+93377e12601209f2b1be70c14b1183390effb2312d6bc83b8eb774fa5540b084     1826  Examples/15_unicode.abs
+3ae350ff024769046d0b9b940e0aab3553aa9cad35bb3bb0b5c34ce0b013ebe9     1706  Examples/16_bracket_identifiers.abs
+1236ddfd9165980547bc166307d9b0561d2538a5e535430b29e9fe74bf38d977     5081  Examples/17_console.abs
+f9154b648a4cf60e0aeb0ab68de1fab743b6c3098e66bcad8576f2e6a4247ce6     7118  Examples/18_extensions.abs
+c118518c9acd5e036367f25e44bd53526fa475537cc0d5f89f3da684ff8280fd     3116  Examples/19_bignumbers.abs
+53af859154c50ea63b9da3f12766ec459967a6911a98b3f2f6b59b77c93e38d3     3172  Examples/20_textwindow.abs
+741e9f997b8bdfefe399ad79ff400d981ea4b570a8cae5adc3ec357e9a9125b9      800  Examples/strutil.abs
+bca1551cfe2e7d67815427e9cf3669e5ee2fdc15509cea6b1513c65eb4f904c1    26331  Help/API_REFERENCE.md
+e9cfa9ba627ae76ba426507841fd878896cd6990c2b8ef5e6858e2815eb85a9c    79295  Icon/Amber.ico
+6337433228c8488af60ac0932d48a57eebf3c3e78437aa56ee37cf1b2e6a198f   173238  Icon/Compiled.ico
+c48000a2dbd6f3434bf8a90beaaf717efbee0ae014810913e651f39b6593de46  1947648  Install/amber.exe
+9a69dbe08f48844fb8590d71ee1bf5bbdd707d8f232eee0fd50509acb13e79aa  1950208  Install/amberw.exe
+b1dfc787384a675404bf87639fdbae46894cb2beba95e63514fdc44c9b9ad684     6529  Install/install.reg
+b03bd7df45f32aa7ba46c40b732db969fd4ac4362ee2181957ae513b2ed10ca4       92  Install/remove.reg
+0581a464e5f0b3e8909bc59fa097206d97ec391a08427cc9523ee3e3cc03a723       50  Install/template.abs
+2b419e0edb5f8d238982dbad2ccf263e6cdd2e6969b53ba8d518588981ae71fe     1070  LICENSE
+7bae59bf9364060d2286aff521bdb5f4816e6e83281267053ffc9b97879bd0b6    10469  README.md
+a9726aa91427a03276b98ecdd98f2b54724aa6f89d995bc27ff6a28829d030a7   573621  Source/amber.cpp
+7bb2105f918ddf588a6c819b68a7158ee62aa5b61990e17924aecbca0875034e     1156  Source/amber.manifest
+be5b16936722e49c93447315b174ddeca7743af0c0acff67f15b83713b676e8b     1002  Source/amber.rc
+2fde4bcd9204fa678f50b3cde3465386a1393fda44901feacd47df6f4a2f9c04     8683  Tests/EXPECTED_DIFFS.md
+ef9a6ec1662fbd28209843d2aa05061eba9ecfcc098ca4ba8e51c8826963c2ee     5393  Tests/difftest.abs
+a078843027ee23ce4a683b6fc8843630fbcaea9204b8897dcbba627826f4cedb     5435  Tests/difftest.vbs
+bdb2fbe491801ee66a992f0fb1a2599fda9be773cb27c1fd58b1c5f3bd1cc2f1    48194  Tests/difftest10.abs
+0d9031c07dc669efe8a5413a7fe1b162639cd3d7695b3e1d2ea81559e0ffc62f    48426  Tests/difftest10.vbs
+d1d4e733afdf8d46980b53d3cd5d7d4386198c2e9cd87c5db84bbf4db5400ce2    41828  Tests/difftest11.abs
+f793b6972ac1d71153f99883951c55bf2c11f1fd6201eed6197154b36c5c4383    42089  Tests/difftest11.vbs
+51216415738b357a5bdca4d9602f120e850f8b9aa23512f2367503d5b00fc4ef    33588  Tests/difftest12.abs
+d63a8e9a29ee1ef6169cf147906514ce27b41c99b3dce40cca81abbd4bc06426    34449  Tests/difftest12.vbs
+910558b84332dda011c2f1e677e6c46400ba053f81687da7fbe6f00d975113db     9720  Tests/difftest13.abs
+c6111a96d311aa48badf0dd97ca7e6531c13a96724f0e1eb5c309f3ae3255080     9960  Tests/difftest13.vbs
+786f7500c498ec4061167d9645ae1207fb4fc1047b9a9f15093bbeedf8cfaae6    24712  Tests/difftest14.abs
+24394167eb2c802a32c2f830fee6b73cb93dcc31383b7c11c041654539f2d820    24810  Tests/difftest14.vbs
+e9e070a846555f215f6f9acac47abb57a4138aa9459d7ac6f752f010cc989051     3441  Tests/difftest2.abs
+281d3e42f16660b49b54770f1c4765b97ca3482b4a9a6f7f514dc5456db943fa     3443  Tests/difftest2.vbs
+26f56ea3f4c49274625f5eeea4443af1fc070093b27b27a54b959a32e2cd721c     3748  Tests/difftest3.abs
+f847e543a18ede22a227473191b56e820dee42535bbfd4348c2b46b73e0ed417     3750  Tests/difftest3.vbs
+2f626b85df262ea1435501838acb2a6d6ed7f0504e8a690089a2c1129e45e2b0     4328  Tests/difftest4.abs
+ff46c792ff62250a7c3eb11259da1ee4d5e75faee0bc1ca10c123f8d7c1f37a2     4330  Tests/difftest4.vbs
+1975cbbfa7bd2604c4619d986e703744c8c3722fbd201ddb644efad5857b4552     5732  Tests/difftest5.abs
+23e85ba9c7fd0d24e5c83b07f4c3ee680113c95961ceca0521bb74681526ac95     5734  Tests/difftest5.vbs
+1c2bff212843170f63901f5084704ba1e75ce6d98965419ee1ed0867ba76f223    30944  Tests/difftest6.abs
+e4278d94b07e9ae4442fc3f905442572171ede88a4f3cf123d4994fca7b51db9    31107  Tests/difftest6.vbs
+f1ddfed4e35710b7d3a0d6ed7c614618230457976aee3b0e56d45a7bdcd06151     8696  Tests/difftest7.abs
+b0c67f963703c14ec8f1208473d4f2a1b07ae1186bbcf86f209e352ca8c7364b     8704  Tests/difftest7.vbs
+c61f3e3489cc79b577f8fe9adbafeeb92fb7b9bd3e278b473e8fb0be58e6c6c6     4028  Tests/difftest8.abs
+1a5b08e276d5fa47deab8646e822958965520bf7aa9bf527a0e0daf40cdb982a     4073  Tests/difftest8.vbs
+881612c29725f2ccd10ad3b0575ff7baced7cf73ca9523b7f5a4496f235205ba    10333  Tests/difftest9.abs
+2b3ac57475e86b6d5c16f4935cbc4bff20183851590cd4cf7b25bb82f9f53090    10347  Tests/difftest9.vbs
+6ab5310bc5a3ac91d13ec220b22d7baf3ff2082147194a9fac540372bfabcb5b     3835  Tests/gui_check.abs
+8207e0a68e59ce00bed9b7e31600c5eee271f6a88a7f7460d14f628803edd74b      203  Tests/gui_check.cmd
+6e980d8b8fce3eba307c3967f2d2caf1786f1e0af6da8b085dca66ef0cb54299    13813  Tests/run_tests.abs
+e61be4d068d3de8abc3fd2a5cfa6ec6ed5a3b6c7638ec51bc702b8023484c7be      313  Tests/run_tests.cmd
+288be53e8341802719eccb0dbe238e7599b5c99b72b8e1cfff4556f2063c16b8    20721  Tests/selftest_language.abs
+699b975b8d7e9a265af20125293fd75c66ad4ad0b19f3bf44d04f568391d2f19    11607  Tests/selftest_objects.abs
+b0355ecddaa4cb393e21653cb7874ff37fae4d073638ba9105f758ec1e613f67     9889  Tests/selftest_windows.abs
+77dc0860be2b2ac33480f3844322d70cb1a336d0bbe9d53bffdd2d7cf0e283d7     1214  Tests/stdin_eof.abs
+fb54d23afbc0b35292d32bd474e81f90f475a0c94604e51304cd2db7c861119d     1232  Tests/stdin_eof.vbs
+29835b72fe53664d59d0cd274d0b816ea965ffdda607f050e3240c2ebfc84371     1560  Tests/testkit.abs
+db42f7b077280f4037eb797feca8eebeebbe10c99b823f00b7012d13f1bd4035      303  Tests/withdot_a.abs
+3fa9e249665443fe334e82ec3723950b8874ba2cad0d8000e2c98d6d2d6d5645      342  Tests/withdot_a.vbs
+9e9b6edc9f8e9ad6c4d340a381d9dd25cc211ebcbdfa4a2ed6d3302f5a4ca61e      343  Tests/withdot_b.abs
+d9310d312dd799093b60314aa4aeb095cf1af3fc48e8887de4969c4192a736a3      389  Tests/withdot_b.vbs

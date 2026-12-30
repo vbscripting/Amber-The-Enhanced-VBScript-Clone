@@ -2,7 +2,7 @@
 
 ' Round 3 -- locale-sensitive formatting, and how VBScript types big numbers.
 '   cscript //nologo difftest3.vbs > vbs3.txt
-'   directive.exe difftest3.ds > ds3.txt
+'   amber.exe difftest3.abs > ds3.txt
 On Error Resume Next
 Dim r
 
@@ -40,7 +40,7 @@ Err.Clear : r = FormatCurrency(1234.5)        : Chk "FormatCurrency(1234.5)", r
 
 Say ""
 Say ""
-Say "=== date type identity (Directive currently has NO Date subtype) ==="
+Say "=== date type identity ==="
 Err.Clear : r = TypeName(Now)                 : Chk "TypeName(Now)", r
 Err.Clear : r = VarType(Now)                  : Chk "VarType(Now)", r
 Err.Clear : r = IsDate(Now)                   : Chk "IsDate(Now)", r

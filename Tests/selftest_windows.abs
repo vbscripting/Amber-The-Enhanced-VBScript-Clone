@@ -1,0 +1,98 @@
+' selftest_windows.abs -- paths, drives, junctions, processes, registry,
+' shortcuts and COM. Only the Windows build has all of these.
+' It uses a temporary folder and HKCU\Software\AmberSelfTest, and removes both.
+Include "testkit.abs"
+Dim fs, sh, root, i, t, s, x, k, lnk, com
+If InStr(Amber.FullName, "\") = 0 Then Eq "Windows is needed here", True, True : Finish
+Set fs = New FileSystem : Set sh = New Shell
+
+' ---- paths: parent, name, base name, extension, drive ----
+t = Array( _
+  "c:\a\b.txt",      "c:\a|b.txt|b|txt|c:", _
+  "c:\a.b\c.d.e",    "c:\a.b|c.d.e|c.d|e|c:", _
+  "c:\",             "||||c:", _
+  "c:\a",            "c:\|a|a||c:", _
+  "a/b",             "a|b|b||", _
+  "a\",              "|a|a||", _
+  "a/a//\\",         "a|a|a||", _
+  "c:\\a",           "c:\|a|a||c:", _
+  "\\srv\share",     "||||\\srv\share", _
+  "\\srv\share\x\y.z", "\\srv\share\x|y.z|y|z|\\srv\share")
+For i = 0 To UBound(t) Step 2
+    k = t(i) : Eq "parts of " & k, fs.GetParentFolderName(k) & "|" & fs.GetFileName(k) & "|" & fs.GetBaseName(k) & "|" & fs.GetExtensionName(k) & "|" & fs.GetDriveName(k), t(i + 1)
+Next
+t = Array("C:\path|name.tmp", "C:\path\name.tmp", "C:\path\|name.tmp", "C:\path\name.tmp", "C:\path|\name.tmp", "C:\path\name.tmp", "C:\path\|\name.tmp", "C:\path\name.tmp", "C:\path|\\name.tmp", "C:\path\\name.tmp", "C:|name.tmp", "C:name.tmp", "\\srv\share|x", "\\srv\share\x")
+For i = 0 To UBound(t) Step 2 : x = Split(t(i), "|") : Eq "build " & t(i), fs.BuildPath(x(0), x(1)), t(i + 1) : Next
+t = Array("c:\a\..\b\.\c", "C:\b\c", "c:/a//b", "C:\a\b", "\\srv\share\a\..\b", "\\srv\share\b", "\\srv\share\a\..", "\\srv\share", "c:\..\x", "C:\x")
+For i = 0 To UBound(t) Step 2 : Eq "full path of " & t(i), fs.GetAbsolutePathName(t(i)), t(i + 1) : Next
+
+' ---- drives ----
+Eq "drive exists", fs.DriveExists("C:\") & fs.DriveExists("c") & fs.DriveExists("C?") & fs.DriveExists("C:\Windows"), "TrueTrueFalseFalse" : Eq "drive letter", fs.GetDrive("c:").DriveLetter & fs.GetDrive("C").Path, "CC:"
+Fails "fs.GetDrive ""C\""", 5 : Fails "fs.GetDrive ""C:\Windows""", 5 : Fails "fs.GetDrive ""host\share""", 5 : Fails "fs.GetSpecialFolder 3", 5
+k = fs.GetSpecialFolder(1).Path : Eq "a path is spelled as on the disk", fs.GetFolder(UCase(k)).Path & fs.GetFolder(LCase(k)).Name, k & fs.GetFileName(k) : Eq "root folder", fs.GetFolder("C:\").IsRootFolder, True : Eq "folder of folders", fs.GetFolder(fs.GetSpecialFolder(1).Path).ParentFolder.Path, fs.GetSpecialFolder(0).Path
+
+' ---- a junction is removed, never followed ----
+root = fs.BuildPath(fs.GetSpecialFolder(2).Path, "amber_" & fs.GetTempName) : fs.CreateFolder root : fs.CreateFolder root & "\real" : fs.CreateFolder root & "\tree"
+Set t = fs.CreateTextFile(root & "\real\keep.txt") : t.Write "keep" : t.Close
+sh.Run "cmd.exe /c mklink /J """ & root & "\tree\link"" """ & root & "\real""", 0, True
+If fs.FolderExists(root & "\tree\link") Then
+    Eq "seen through the junction", fs.FileExists(root & "\tree\link\keep.txt"), True
+    fs.DeleteFolder root & "\tree" : Eq "the tree is gone", fs.FolderExists(root & "\tree"), False : Eq "what it pointed to is not", fs.FileExists(root & "\real\keep.txt"), True
+End If
+Fails "fs.CreateTextFile root & ""\a?b.txt""", 52 : Fails "fs.CreateFolder root & ""\a?b""", 52
+Set t = fs.OpenTextFile(root & "\open.txt", 2, True) : t.Write "x" : Fails "fs.DeleteFile root & ""\open.txt""", 70 : t.Close : Set t = fs.OpenTextFile(root & "\open.txt") : Fails "fs.DeleteFile root & ""\open.txt""", 70 : t.Close : fs.DeleteFile root & "\open.txt" : Eq "gone after Close", fs.FileExists(root & "\open.txt"), False
+
+' ---- processes ----
+Eq "Run waits", sh.Run("cmd.exe /c exit 3", 0, True), 3 : Eq "Run does not wait", sh.Run("cmd.exe /c exit 3", 0), 0 : Eq "variables are expanded", sh.Run("%ComSpec% /c exit 4", 0, True), 4 : Fails "sh.Run ""nosuchprogram_x"", 0, True", &H80070002 : Fails "sh.Exec ""nosuchprogram_x""", &H80070002
+Set x = sh.Exec("cmd.exe /c ""echo out& echo err>&2& exit 7""") : s = x.StdOut.ReadAll & x.StdErr.ReadAll : Do While x.Status = 0 : Amber.Sleep 10 : Loop : Eq "Exec", Replace(s, aCrLf, "|") & x.Status & x.ExitCode, "out|err|17"
+Set x = sh.Exec("""" & Amber.FullName & """ -e ""Class C : Private Sub Class_Initialize : Amber.Echo 1 : x = 1 / 0 : End Sub : Private Sub Class_Terminate : Amber.Echo 2 : End Sub : End Class : Set a = New C : Amber.Echo 3""")
+s = Replace(x.StdOut.ReadAll, aCrLf, "|") : Do While x.Status = 0 : Amber.Sleep 10 : Loop : Eq "an error in Class_Initialize ends the script", s & x.ExitCode, "1|2|1"
+Set x = sh.Exec("""" & Amber.FullName & """ -e ""Amber.Echo Amber.StdIn.ReadLine & Amber.StdIn.ReadAll""") : x.StdIn.WriteLine "caf" & ChrW(233) : x.StdIn.Write "x" : x.StdIn.Close : Eq "Exec with input", Replace(x.StdOut.ReadAll, aCrLf, ""), "caf" & ChrW(233) & "x"
+Set x = sh.Exec("""" & Amber.FullName & """ -e ""Amber.Echo 1 : t = Timer : Do While Timer - t < 3 : Loop : Amber.Echo 2""") : t = Timer : s = x.StdOut.ReadLine : Eq "output arrives at once", s & (Timer - t < 2.5), "1True" : x.Terminate
+Set x = sh.Exec("""" & Amber.FullName & """ -e ""Amber.Echo True, False, 1.5 : Amber.StdOut.Write True : Amber.StdOut.Flush""") : Eq "Echo says True (Amber)", Replace(x.StdOut.ReadAll, aCrLf, "|"), "True False " & 1.5 & "|True"
+Eq "special folders", LCase(sh.SpecialFolders("Windows")) & (sh.SpecialFolders("Personal") = sh.SpecialFolders("MyDocuments")) & (sh.SpecialFolders("System") <> "") & sh.SpecialFolders("nosuch"), LCase(fs.GetSpecialFolder(0).Path) & "TrueTrue"
+Eq "an unknown variable stays", sh.ExpandEnvironmentStrings("%nosuchvar%"), "%nosuchvar%" : sh.Environment("Process")("AMBER_T") = "x" : Eq "a new variable", sh.ExpandEnvironmentStrings("%AMBER_T%"), "x" : sh.Environment("Process").Remove "AMBER_T" : Eq "removed", sh.Environment("Process")("AMBER_T"), ""
+Fails "sh.CurrentDirectory = root & ""\none""", &H80070002 : k = sh.CurrentDirectory : sh.CurrentDirectory = root : Eq "current folder", LCase(fs.GetAbsolutePathName("real")), LCase(root & "\real") : sh.CurrentDirectory = k
+
+' ---- registry ----
+k = "HKCU\Software\AmberSelfTest\"
+sh.RegWrite k & "s", "text " & ChrW(233) : Eq "text", sh.RegRead(k & "s"), "text " & ChrW(233) : sh.RegWrite k & "n", 12 : Eq "a number is written as text", sh.RegRead(k & "n"), "12" : sh.RegWrite k & "d", -1, "REG_DWORD" : Eq "REG_DWORD", sh.RegRead(k & "d"), -1
+sh.RegWrite k & "b", 258, "REG_BINARY" : x = sh.RegRead(k & "b") : Eq "REG_BINARY", x(0) & x(1) & UBound(x) & TypeName(x(0)), "211Byte" : sh.RegWrite k & "e", "%windir%\x", "REG_EXPAND_SZ" : Eq "REG_EXPAND_SZ stays as it is", sh.RegRead(k & "e"), "%windir%\x" : Fails "sh.RegWrite k & ""d"", 4294967295, ""REG_DWORD""", 6 : Fails "sh.RegWrite k & ""m"", 1, ""REG_MULTI_SZ""", 5 : sh.RegWrite k, "default" : Eq "the default value", sh.RegRead(k), "default"
+Fails "x = sh.RegRead(k & ""none"")", &H80070002 : Fails "x = sh.RegRead(""HKXX\a"")", &H80070003 : sh.RegDelete k & "s" : Fails "x = sh.RegRead(k & ""s"")", &H80070002 : sh.RegDelete k : Fails "x = sh.RegRead(k)", &H80070002
+
+' ---- shortcuts ----
+Set lnk = sh.CreateShortcut(root & "\test.lnk") : lnk.TargetPath = "C:\missing\q.exe" : lnk.Arguments = "/a ""b c""" : lnk.Description = "caf" & ChrW(233) : lnk.WorkingDirectory = "C:\" : lnk.IconLocation = "shell32.dll,3" : lnk.HotKey = "CTRL+ALT+F" : lnk.Save
+Set lnk = sh.CreateShortcut(root & "\test.lnk") : Eq "read back", lnk.TargetPath & "|" & lnk.Arguments & "|" & lnk.Description & "|" & lnk.WorkingDirectory & "|" & lnk.IconLocation & "|" & lnk.HotKey, "C:\missing\q.exe|/a ""b c""|caf" & ChrW(233) & "|C:\|shell32.dll,3|Alt+Ctrl+F"
+Set lnk = sh.CreateShortcut(root & "\test.url") : lnk.TargetPath = "https://example.com/?a=b" : lnk.Save : Set lnk = sh.CreateShortcut(root & "\test.url") : Eq "a web address", lnk.TargetPath, "https://example.com/?a=b" : Fails "sh.CreateShortcut root & ""\test.txt""", &H80020009
+
+' ---- COM, as long as Windows has these ----
+On Error Resume Next
+Set com = Nothing : Set com = CreateObject("Scripting.Dictionary")
+On Error GoTo 0
+If Not com Is Nothing Then
+    com.Add "a", Array(1, "two", 3.5) : x = com("a") : Eq "an array there and back", Join(x, "|"), "1|two|3.5" : com("n") = Null : Eq "Null there and back", com("n"), Null : com("d") = #3/4/2020# : Eq "a date there and back", com("d"), #3/4/2020#
+    s = "" : For Each i In com : s = s & i : Next : Eq "For Each over a COM object", s, "and" : Eq "TypeName", TypeName(com), "Dictionary" : x = com : Eq "Set can be left out (Amber)", TypeName(x), "Dictionary" : x = Empty : Fails "com.Add ""a"", 1", 457 : Fails "com.NoSuchThing", 438 : com.Add "o", New List : Eq "a native object there and back", TypeName(com("o")), "List" : com.Remove "o"
+End If
+Fails "CreateObject ""No.Such.Thing""", 429
+
+' ---- events, as long as Windows has ADO: a handler can answer, and any object can be connected ----
+Dim heard, deny : heard = "" : deny = False
+Sub ev_WillMove(reason, status, rs)
+    heard = heard & "W" : If deny Then status = 4                        ' 4 = cancel
+End Sub
+Sub ev_MoveComplete(reason, problem, status, rs)
+    heard = heard & "C"
+End Sub
+Set com = Nothing
+On Error Resume Next
+Set com = Amber.CreateObject("ADODB.Recordset", "ev_")
+On Error GoTo 0
+If Not com Is Nothing Then
+    com.Fields.Append "n", 3 : com.Open : com.AddNew "n", 1 : com.AddNew "n", 2 : com.MoveFirst
+    heard = "" : com.MoveNext : Eq "events arrive", heard & com("n"), "WC2"
+    deny = True : Fails "com.MoveFirst", &H80040E4E : Eq "a handler can cancel", com("n").Value, 2 : deny = False
+    Amber.DisconnectObject com : heard = "" : com.MoveFirst : Eq "disconnected", heard & com("n"), "1"
+    Amber.ConnectObject com, "ev_" : com.MoveNext : Eq "connected again", heard & com("n"), "WC2" : Amber.DisconnectObject com
+End If
+Set com = Nothing : fs.DeleteFolder root, True : Eq "cleaned up", fs.FolderExists(root), False
+Finish

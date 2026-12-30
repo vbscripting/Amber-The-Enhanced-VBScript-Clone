@@ -2,7 +2,7 @@
 ' Run:  cscript //nologo difftest.vbs > vbs.txt
 
 ' Every line prints:  <case padded to 30> <TypeName [value]>  or  ERR <number>
-' Run BOTH, then diff. Any differing line is a place Directive does not mirror
+' Run BOTH, then diff. Any differing line is a place Amber does not mirror
 ' VBScript -- send the diff back.
 
 On Error Resume Next
