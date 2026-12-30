@@ -1,4 +1,4 @@
-# Amber — a VBScript clone
+# Amber - a VBScript clone
 
 > **VBScript is being retired and removed from future versions of Windows.**
 > Amber exists because that leaves a lot of working automation with nowhere to
